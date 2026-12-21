@@ -1,7 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- All user-facing text: plain, elderly-friendly Turkish. -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Sade TV</string>
     <string name="loading">Yükleniyor, lütfen bekleyin…</string>
     <string name="category_external">Harici</string>
+
+    <!-- Playback -->
+    <string name="playback_connecting">Yayın açılıyor, lütfen bekleyin…</string>
+    <string name="playback_retrying" tools:ignore="TypographyEllipsis">Yayın bağlanıyor, yedek kaynak deneniyor...</string>
+    <string name="playback_paused">Yayın duraklatıldı.</string>
+    <string name="playback_all_failed">Bu kanal şu an yanıt vermiyor.</string>
+    <string name="playback_offline">İnternet bağlantısı yok. Wi-Fi bağlantınızı kontrol edin.</string>
+    <string name="action_retry">Tekrar Dene</string>
+    <string name="action_next_channel">Sonraki Kanal</string>
+    <string name="action_resume">Devam Et</string>
+
+    <!-- Video quality -->
+    <string name="quality_auto_touch">Otomatik (Maks. 720p)</string>
+    <string name="quality_auto_tv">Otomatik (Maks. 1080p)</string>
+    <string name="quality_1080" translatable="false">1080p</string>
+    <string name="quality_720" translatable="false">720p</string>
+    <string name="quality_480" translatable="false">480p</string>
+    <string name="quality_360" translatable="false">360p</string>
 </resources>

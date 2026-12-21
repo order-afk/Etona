@@ -1,0 +1,98 @@
+package com.orderafk.sadetv.player
+
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
+import okio.Buffer
+
+/** Serves tiny but valid HLS streams, plus every kind of broken one. */
+internal class HlsTestServer {
+    private val server = MockWebServer()
+    private val routes = ConcurrentHashMap<String, () -> MockResponse>()
+    val requests = CopyOnWriteArrayList<RecordedRequest>()
+
+    init {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requests += request
+                return routes[request.requestUrl!!.encodedPath]?.invoke()
+                    ?: MockResponse().setResponseCode(404)
+            }
+        }
+        server.start()
+    }
+
+    fun close() = server.shutdown()
+
+    fun paths(): List<String> = requests.map { it.requestUrl!!.encodedPath }
+
+    fun url(path: String) = server.url(path).toString()
+
+    fun status(path: String, code: Int): String = route(path) { MockResponse().setResponseCode(code) }
+
+    fun text(path: String, body: String): String = route(path) { MockResponse().setBody(body) }
+
+    /** Accepts the connection but never answers. */
+    fun hanging(path: String): String =
+        route(path) { MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE) }
+
+    /** Audio stream of 4-second segments; those from [brokenFrom] on use [broken]. */
+    fun audio(
+        name: String,
+        segments: Int = 60,
+        brokenFrom: Int = segments,
+        broken: () -> MockResponse = { MockResponse().setResponseCode(404) },
+    ): String {
+        repeat(segments) { index ->
+            route("/$name/$index.aac") {
+                if (index < brokenFrom) {
+                    MockResponse().setBody(Buffer().write(AAC_SEGMENT))
+                } else {
+                    broken()
+                }
+            }
+        }
+        val entries = (0 until segments).joinToString("\n") { "#EXTINF:4.0,\n/$name/$it.aac" }
+        return text(
+            "/$name.m3u8",
+            "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n" +
+                "$entries\n#EXT-X-ENDLIST\n",
+        )
+    }
+
+    /** Multi-variant H.264 stream; each rung's playlist is `/<name>/<height>.m3u8`. */
+    fun video(name: String, vararg heights: Int): String {
+        val variants = heights.joinToString("\n") { height ->
+            text(
+                "/$name/$height.m3u8",
+                "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\n/$name/$height.ts\n#EXT-X-ENDLIST\n",
+            )
+            hanging("/$name/$height.ts")
+            "#EXT-X-STREAM-INF:BANDWIDTH=${height * 1000},CODECS=\"avc1.64001f\"," +
+                "RESOLUTION=${height * 16 / 9}x$height\n/$name/$height.m3u8"
+        }
+        return text("/$name.m3u8", "#EXTM3U\n$variants\n")
+    }
+
+    private fun route(path: String, response: () -> MockResponse): String {
+        routes[path] = response
+        return url(path)
+    }
+
+    private companion object {
+        /** 172 ADTS frames of 1024 samples at 44.1 kHz: 4 seconds. The payload is never decoded. */
+        val AAC_SEGMENT: ByteArray = run {
+            val payload = byteArrayOf(0x21, 0x10, 0x04, 0x60, 0x8c.toByte(), 0x1c)
+            val size = payload.size + 7
+            val frame = byteArrayOf(
+                0xff.toByte(), 0xf1.toByte(), 0x50, (0x80 or (size shr 11)).toByte(),
+                (size shr 3).toByte(), (((size and 7) shl 5) or 0x1f).toByte(), 0xfc.toByte(),
+            ) + payload
+            ByteArray(frame.size * 172) { frame[it % frame.size] }
+        }
+    }
+}

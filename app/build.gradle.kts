@@ -65,6 +65,9 @@ android {
     testOptions {
         // Lets Robolectric tests read the real merged assets and resources.
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+        }
     }
 
     lint {
@@ -130,6 +133,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.media3.test.utils.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.okhttp.tls)

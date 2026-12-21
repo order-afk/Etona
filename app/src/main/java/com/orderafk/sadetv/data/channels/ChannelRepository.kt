@@ -133,7 +133,7 @@ class ChannelRepository(
     companion object {
         /** Strictly https; also enforced for this host in network_security_config.xml. */
         const val DEFAULT_REMOTE_URL =
-            "https://raw.githubusercontent.com/order-afk/SadeTV/main/channels.json"
+            "https://raw.githubusercontent.com/order-afk/sade-tv-data/main/channels.json"
 
         private const val CALL_TIMEOUT_SECONDS = 10L
         private const val MAX_BYTES = 2L * 1024 * 1024
