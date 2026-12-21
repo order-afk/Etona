@@ -45,24 +45,15 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.orderafk.sadetv.R
-import com.orderafk.sadetv.data.settings.ThemeMode
-import com.orderafk.sadetv.data.settings.UiMode
+import com.orderafk.sadetv.ui.CardShape
 import com.orderafk.sadetv.ui.ExternalStatus
 import com.orderafk.sadetv.ui.RefreshStatus
+import com.orderafk.sadetv.ui.SettingsActions
 import com.orderafk.sadetv.ui.SettingsUiState
+import com.orderafk.sadetv.ui.THEME_OPTIONS
+import com.orderafk.sadetv.ui.UI_MODE_OPTIONS
+import com.orderafk.sadetv.ui.message
 import com.orderafk.sadetv.ui.theme.SadeTvDimens
-
-/** What the settings screen can ask for; implemented by the view model. */
-internal interface SettingsActions {
-    fun onThemeMode(mode: ThemeMode)
-    fun onUiMode(mode: UiMode)
-    fun onSaveRemoteUrl(url: String)
-    fun onRefresh()
-    fun onExternalEnabled(enabled: Boolean)
-    fun onSaveExternalUrl(url: String)
-    fun onReset()
-    fun onExit()
-}
 
 @Composable
 internal fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
@@ -95,6 +86,7 @@ internal fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
                 )
                 ChoiceSection(
                     title = R.string.ui_mode,
+                    hint = R.string.ui_mode_hint,
                     options = UI_MODE_OPTIONS,
                     selected = state.uiMode,
                     onSelect = actions::onUiMode,
@@ -130,18 +122,6 @@ internal fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
     }
 }
 
-private val THEME_OPTIONS = listOf(
-    ThemeMode.LIGHT to R.string.theme_light,
-    ThemeMode.DARK to R.string.theme_dark,
-    ThemeMode.SYSTEM to R.string.theme_system,
-)
-
-private val UI_MODE_OPTIONS = listOf(
-    UiMode.AUTO to R.string.ui_mode_auto,
-    UiMode.TOUCH to R.string.ui_mode_touch,
-    UiMode.TV to R.string.ui_mode_tv,
-)
-
 @Composable
 private fun Section(@StringRes title: Int, content: @Composable () -> Unit) {
     Surface(
@@ -168,7 +148,9 @@ private fun <T> ChoiceSection(
     options: List<Pair<T, Int>>,
     selected: T,
     onSelect: (T) -> Unit,
+    @StringRes hint: Int? = null,
 ) = Section(title) {
+    hint?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
     Column(Modifier.selectableGroup()) {
         for ((value, label) in options) {
             Row(
@@ -201,11 +183,8 @@ private fun ChannelSourceSection(state: SettingsUiState, actions: SettingsAction
             modifier = Modifier.fillMaxWidth(),
             enabled = state.refreshStatus != RefreshStatus.RUNNING,
         )
-        when (state.refreshStatus) {
-            RefreshStatus.NONE -> Unit
-            RefreshStatus.RUNNING -> StatusText(stringResource(R.string.refresh_running))
-            RefreshStatus.UPDATED -> StatusText(stringResource(R.string.refresh_updated))
-            RefreshStatus.FAILED -> StatusText(stringResource(R.string.refresh_failed), isError = true)
+        state.refreshStatus.message()?.let {
+            StatusText(stringResource(it), isError = state.refreshStatus == RefreshStatus.FAILED)
         }
     }
 
@@ -237,13 +216,7 @@ private fun ExternalSection(state: SettingsUiState, actions: SettingsActions) =
             error = if (state.externalUrlRejected) R.string.external_invalid else null,
             onSave = actions::onSaveExternalUrl,
         )
-        when (val status = state.externalStatus) {
-            ExternalStatus.Off -> StatusText(stringResource(R.string.external_missing))
-            ExternalStatus.Loading -> StatusText(stringResource(R.string.external_loading))
-            is ExternalStatus.Loaded ->
-                StatusText(stringResource(R.string.external_loaded, status.channelCount))
-            ExternalStatus.Failed -> StatusText(stringResource(R.string.external_failed), isError = true)
-        }
+        StatusText(state.externalStatus.message(), isError = state.externalStatus == ExternalStatus.Failed)
     }
 
 /** Edits a draft; nothing is applied until "Kaydet". */

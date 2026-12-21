@@ -38,6 +38,7 @@
     <string name="ui_mode_auto">Otomatik</string>
     <string name="ui_mode_touch">Tablet ve Telefon</string>
     <string name="ui_mode_tv">TV Box</string>
+    <string name="ui_mode_hint">Emin değilseniz “Otomatik” seçili kalsın.</string>
     <string name="channel_source">Kanal Listesi Adresi</string>
     <string name="channel_source_hint">Bu adresi yalnızca size söylendiyse değiştirin.</string>
     <string name="channel_source_invalid" tools:ignore="Typos">Adres geçersiz. https:// ile başlamalı.</string>
@@ -59,9 +60,15 @@
     <string name="reset_confirm">Evet, sıfırla</string>
     <string name="cancel">Vazgeç</string>
 
-    <!-- TV (Phase 5 stub) -->
-    <string name="tv_coming">TV görünümü hazırlanıyor.</string>
-    <string name="tv_use_touch">Tablet Görünümünü Kullan</string>
+    <!-- TV -->
+    <string name="quick_menu">Menü</string>
+    <string name="tv_key_hint" tools:ignore="Typos">OK: Kanal Listesi   •   Sağ ok: Menü</string>
+    <string name="tv_exit_hint">Çıkmak için tekrar Geri tuşuna basın</string>
+    <string name="tv_watching">İzleniyor</string>
+    <string name="tv_edit_address">Adresi Değiştir</string>
+    <string name="tv_no_address" tools:ignore="Typos">Adres yazılmadı</string>
+    <string name="switched_on">Açık</string>
+    <string name="switched_off">Kapalı</string>
 
     <!-- Playback -->
     <string name="playback_connecting">Yayın açılıyor, lütfen bekleyin…</string>

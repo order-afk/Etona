@@ -9,3 +9,9 @@
 .externalNativeBuild/
 .cxx/
 .kotlin/
+
+# Release signing: never commit these.
+keystore.properties
+*.jks
+*.keystore
+*.p12

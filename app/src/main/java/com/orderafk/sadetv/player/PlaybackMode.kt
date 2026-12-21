@@ -16,11 +16,9 @@ enum class PlaybackMode(
     val targetBufferBytes: Int,
     /** The only qualities the UI may offer; nothing above the cap is listed. */
     val qualityOptions: List<VideoQuality>,
-    /** Whether a stream with nothing at or below the cap may still play its smallest track. */
-    val playsOversizedAsLastResort: Boolean,
 ) {
-    TOUCH(1280, 720, 24 * 1024 * 1024, VideoQuality.TOUCH_OPTIONS, playsOversizedAsLastResort = true),
-    TV(1920, 1080, 40 * 1024 * 1024, VideoQuality.TV_OPTIONS, playsOversizedAsLastResort = false),
+    TOUCH(1280, 720, 24 * 1024 * 1024, VideoQuality.TOUCH_OPTIONS),
+    TV(1920, 1080, 40 * 1024 * 1024, VideoQuality.TV_OPTIONS),
     ;
 
     /** Unknown dimensions (<= 0) are allowed until the real size is known. */

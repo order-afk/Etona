@@ -301,12 +301,68 @@ class SadePlayerControllerTest {
 
     @Test
     @Config(qualifiers = TV_SCREEN)
-    fun tvMode_skipsStreamsThatExceedItsCap() {
+    fun cap_holdsWhenTheHighestQualityIsListedFirst() {
+        controller.play(channel(server.video("touch", 2160, 1080, 720, 480)))
+        awaitSelectedHeights()
+        pump(3_000)
         controller.configure(PlaybackMode.TV, VideoQuality.AUTO)
-        val startedAt = SystemClock.elapsedRealtime()
-        controller.play(channel(server.video("uhd", 2160), server.audio("ok")))
+        controller.play(channel(server.video("tv", 2160, 1080, 720), id = "tv"))
+        pumpUntil("tv selected") { 1080 in selectedHeights() }
+        pump(3_000)
+        val videos = server.paths().filter { it.endsWith(".ts") }
+        assertTrue("$videos", videos.none { "2160" in it || it.startsWith("/touch/1080") })
+    }
+
+    @Test
+    @Config(qualifiers = TV_SCREEN)
+    fun tvMode_playsSingleOversizedRungAsLastResort() {
+        controller.configure(PlaybackMode.TV, VideoQuality.AUTO)
+        controller.play(channel(server.video("uhd", 2160), server.audio("backup")))
+        assertEquals(setOf(2160), awaitSelectedHeights())
+        assertFalse("not treated as a failure", server.paths().contains("/backup.m3u8"))
+
+        // The exception ends with that stream: the next one is capped again.
+        controller.play(channel(server.video("multi", 1080, 2160), id = "multi"))
+        pumpUntil("1080p") { selectedHeights() == setOf(1080) }
+        assertFalse(server.paths().contains("/multi/2160.m3u8"))
+
+        // With several oversized rungs it is the smallest one.
+        controller.play(channel(server.video("big", 2160, 1440), id = "big"))
+        pumpUntil("1440p") { selectedHeights() == setOf(1440) }
+    }
+
+    @Test
+    fun updatedList_restartsFailedChannelWithItsNewAddress() {
+        val old = channel(server.status("/old.m3u8", 404))
+        val other = channel(server.audio("other"), id = "other")
+        controller.play(old, listOf(old, other))
+        awaitFailed()
+        controller.updateChannels(listOf(old, other))
+        assertTrue("unchanged: no useless retry", controller.state.value is PlaybackState.Failed)
+
+        controller.updateChannels(listOf(channel(server.audio("new")), other))
         awaitPlaying()
-        assertTrue("skipped at once, not by timeout", elapsedSince(startedAt) < 8_000)
+        assertTrue(server.paths().contains("/new.m3u8"))
+    }
+
+    @Test
+    fun updatedList_leavesPlaybackAloneUntilTheNextStart() {
+        val a = channel(server.audio("a1"), id = "a")
+        val b = channel(server.audio("b1"), id = "b")
+        controller.play(a, listOf(a, b))
+        awaitPlaying()
+        states.clear()
+        controller.updateChannels(listOf(channel(server.audio("a2"), id = "a"), channel(server.audio("b2"), id = "b")))
+        pump(2_000)
+        assertTrue("undisturbed", states.isEmpty())
+
+        controller.next()
+        awaitPlaying()
+        assertTrue(server.paths().contains("/b2.m3u8"))
+        assertFalse(server.paths().contains("/b1.m3u8"))
+        controller.previous()
+        awaitPlaying()
+        assertTrue(server.paths().contains("/a2.m3u8"))
     }
 
     @Test

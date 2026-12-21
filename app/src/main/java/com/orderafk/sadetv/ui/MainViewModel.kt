@@ -34,15 +34,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Shared by the Touch and TV UIs. Exposes immutable state, one flow per screen. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -169,11 +171,17 @@ class MainViewModel(
         viewModelScope.launch { keepExternalPlaylistLoaded() }
         viewModelScope.launch { keepEpgFresh() }
         viewModelScope.launch {
-            // Only channels that really play are worth returning to.
-            controller.state.filterIsInstance<PlaybackState.Playing>()
-                .map { it.channel.id }
+            // At once, even if it does not play yet: the TV reopens with exactly this channel.
+            controller.state.mapNotNull { it.channel?.id }
                 .distinctUntilChanged()
                 .collect(preferences::setLastWatchedChannel)
+        }
+        viewModelScope.launch {
+            catalog.filterNotNull().collect { config ->
+                val byId = config.channels.associateBy { it.id }
+                playlist.update { list -> list.map { byId[it.id] ?: it } }
+                controller.updateChannels(config.channels)
+            }
         }
     }
 
@@ -196,6 +204,54 @@ class MainViewModel(
         playlist.value = if (visible.size > 1 && channel in visible) visible else config.channels
         controller.play(channel, playlist.value)
     }
+
+    /**
+     * TV start (SPEC §4.2): plays the last watched channel, or the first
+     * favorite on the first run. Does nothing if a channel is already on.
+     */
+    fun resumeLastChannel() {
+        // After a restart of the UI the player may still have its channel, but the playlist is gone.
+        fun isOn() = playlist.value.isNotEmpty() && controller.state.value.channel != null
+        if (isOn()) return
+        viewModelScope.launch {
+            val prefs = prefs.filterNotNull().first()
+            val lastId = controller.state.value.channel?.id ?: prefs.lastWatchedChannelId
+            if (lastId != null) awaitChannel(lastId, prefs)
+            if (isOn()) return@launch // The user was faster.
+
+            val channels = catalog.filterNotNull().first().channels
+            val favorites = prefs.favoriteIds(channels)
+            val channel = channels.find { it.id == lastId }
+                ?: channels.find { it.id in favorites }
+                ?: channels.firstOrNull()
+                ?: return@launch
+            selectCategoryOf(channel, favorites)
+            play(channel.id)
+        }
+    }
+
+    /** External channels arrive later than the built-in ones; waits for them if [id] may be one. */
+    private suspend fun awaitChannel(id: String, prefs: UserPreferences) {
+        fun ChannelConfig.has(id: String) = channels.any { it.id == id }
+        if (catalog.filterNotNull().first().has(id) || prefs.activeM3uUrl == null) return
+        withTimeoutOrNull(EXTERNAL_WAIT_MILLIS) {
+            val loaded = external.first { it.status is ExternalStatus.Loaded || it.status == ExternalStatus.Failed }
+            if (loaded.channels.any { it.id == id }) catalog.filterNotNull().first { it.has(id) }
+        }
+    }
+
+    /** Shows the tab that holds the channel on air, unless the current tab already does. */
+    fun selectPlayingCategory() {
+        val config = catalog.value ?: return
+        val channel = config.channels.find { it.id == controller.state.value.channel?.id } ?: return
+        val favorites = prefs.value?.favoriteIds(config.channels).orEmpty()
+        val shown = config.validCategory(selectedCategory.value)
+        val visible = if (shown == FAVORITES_CATEGORY_ID) channel.id in favorites else channel.categoryId == shown
+        if (!visible) selectCategoryOf(channel, favorites)
+    }
+
+    private fun selectCategoryOf(channel: Channel, favorites: Set<String>) =
+        selectCategory(if (channel.id in favorites) FAVORITES_CATEGORY_ID else channel.categoryId)
 
     /** Switches channel from inside the player, keeping the playlist. */
     fun zapTo(channelId: String) {
@@ -336,5 +392,6 @@ class MainViewModel(
     private companion object {
         const val MINUTE_MILLIS = 60_000L
         const val EPG_CHECK_MILLIS = 60 * MINUTE_MILLIS
+        const val EXTERNAL_WAIT_MILLIS = 10_000L
     }
 }

@@ -1,6 +1,5 @@
 package com.orderafk.sadetv.ui.touch
 
-import android.content.ComponentName
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -20,9 +19,11 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
@@ -39,22 +40,21 @@ import com.orderafk.sadetv.player.PlaybackState
 import com.orderafk.sadetv.ui.CategoryUi
 import com.orderafk.sadetv.ui.ChannelUi
 import com.orderafk.sadetv.ui.HomeUiState
+import com.orderafk.sadetv.ui.PlayerActions
 import com.orderafk.sadetv.ui.PlayerUiState
 import com.orderafk.sadetv.ui.RefreshStatus
+import com.orderafk.sadetv.ui.SettingsActions
 import com.orderafk.sadetv.ui.SettingsUiState
+import com.orderafk.sadetv.ui.onEmptyActivity
 import com.orderafk.sadetv.ui.theme.SadeTvTheme
-import com.orderafk.sadetv.ui.theme.SadeTvTvTheme
-import com.orderafk.sadetv.ui.tv.TvPlaceholder
+import com.orderafk.sadetv.ui.useRemote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Renders the stateless screens with fixed state and records what they ask for. */
@@ -63,16 +63,7 @@ import org.robolectric.annotation.Config
 class TouchScreensTest {
     private val compose = createAndroidComposeRule<ComponentActivity>()
 
-    /** An empty host activity, without adding one to the app's manifest. */
-    private val registerActivity = object : ExternalResource() {
-        override fun before() {
-            val app = RuntimeEnvironment.getApplication()
-            shadowOf(app.packageManager)
-                .addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
-        }
-    }
-
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(registerActivity).around(compose)
+    @get:Rule val rules: RuleChain = compose.onEmptyActivity()
 
     private val events = mutableListOf<String>()
     private val channels = List(6) {
@@ -239,17 +230,23 @@ class TouchScreensTest {
         compose.onNodeWithText("Adres geçersiz. http:// veya https:// ile başlamalı.").assertExists()
     }
 
-    // ------------------------------------------------------------- TV stub
+    // -------------------------------------------------------------- Remote
 
+    /** Someone may pick "Tablet ve Telefon" on a TV box, where there is no finger to undo it. */
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun tvStub_canBeLeftByTouchAndByRemote() {
-        compose.setContent { SadeTvTvTheme(ThemeMode.DARK) { TvPlaceholder { events += "touch mode" } } }
-        val button = compose.onNodeWithText("Tablet Görünümünü Kullan")
-        button.assertIsFocused().performClick()
-        assertEquals(1, events.size)
-        button.performKeyInput { pressKey(Key.DirectionCenter) }
-        assertEquals(2, events.size)
+    fun touchSettings_canSwitchBackToTvWithTheRemote() {
+        showSettings(SettingsUiState(uiMode = UiMode.TOUCH))
+        useRemote()
+        val remote = compose.onRoot()
+        repeat(20) {
+            if (compose.onAllNodes(hasText("TV Box") and isFocused()).fetchSemanticsNodes().isEmpty()) {
+                remote.performKeyInput { pressKey(Key.DirectionDown) }
+            }
+        }
+        compose.onNodeWithText("TV Box").assertIsFocused()
+        remote.performKeyInput { pressKey(Key.DirectionCenter) }
+        assertEquals(listOf("mode TV"), events)
     }
 
     // ------------------------------------------------------------- Helpers

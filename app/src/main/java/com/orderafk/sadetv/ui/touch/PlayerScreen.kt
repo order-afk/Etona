@@ -1,8 +1,6 @@
 package com.orderafk.sadetv.ui.touch
 
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -34,8 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -59,33 +54,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.orderafk.sadetv.R
 import com.orderafk.sadetv.data.settings.VideoQuality
 import com.orderafk.sadetv.player.PlaybackAction
 import com.orderafk.sadetv.player.PlaybackState
+import com.orderafk.sadetv.ui.AutoHideEffect
+import com.orderafk.sadetv.ui.CardShape
+import com.orderafk.sadetv.ui.ChannelLogo
 import com.orderafk.sadetv.ui.ChannelUi
+import com.orderafk.sadetv.ui.FullscreenEffect
+import com.orderafk.sadetv.ui.PlayerActions
 import com.orderafk.sadetv.ui.PlayerUiState
 import com.orderafk.sadetv.ui.theme.SadeTvDimens
-import kotlinx.coroutines.delay
 
 private val OverlayColor = Color(0xD9000000)
 private val WideLayoutMinWidth = 520.dp
 
 private enum class Panel { CHANNELS, QUALITY }
-
-/** What the player screen can ask for; implemented by the view model. */
-internal interface PlayerActions {
-    fun onPrevious()
-    fun onNext()
-    fun onZap(channelId: String)
-    fun onSelectQuality(quality: VideoQuality)
-    fun onToggleFavorite(channelId: String)
-    fun onPlaybackAction(action: PlaybackAction)
-    fun onExit()
-}
 
 /** @param video the video surface, drawn below everything else. */
 @Composable
@@ -153,42 +138,6 @@ internal fun PlayerScreen(state: PlayerUiState, actions: PlayerActions, video: @
                 }
             }
             null -> Unit
-        }
-    }
-}
-
-// ----------------------------------------------------------------- Effects
-
-/** Hides the system bars while shown, and keeps the screen on while [keepScreenOn]. */
-@Composable
-private fun FullscreenEffect(keepScreenOn: Boolean) {
-    val window = LocalActivity.current?.window ?: return
-    DisposableEffect(window) {
-        val bars = WindowCompat.getInsetsController(window, window.decorView)
-        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        bars.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { bars.show(WindowInsetsCompat.Type.systemBars()) }
-    }
-    DisposableEffect(window, keepScreenOn) {
-        if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-    }
-}
-
-/** Every change of [interactions] starts the wait again. */
-@Composable
-private fun AutoHideEffect(active: Boolean, interactions: Int, onHide: () -> Unit) {
-    // Longer for people who use accessibility services or asked for more time.
-    val timeout = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(
-        originalTimeoutMillis = SadeTvDimens.OVERLAY_AUTO_HIDE_MS,
-        containsIcons = true,
-        containsText = true,
-        containsControls = true,
-    ) ?: SadeTvDimens.OVERLAY_AUTO_HIDE_MS
-    LaunchedEffect(active, interactions) {
-        if (active) {
-            delay(timeout)
-            onHide()
         }
     }
 }

@@ -1,56 +1,63 @@
 package com.orderafk.sadetv.ui.tv
 
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
-import com.orderafk.sadetv.R
-import com.orderafk.sadetv.data.settings.UiMode
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.orderafk.sadetv.data.settings.ThemeMode
+import com.orderafk.sadetv.player.PlayerHost
+import com.orderafk.sadetv.player.SadePlayerController
 import com.orderafk.sadetv.ui.MainViewModel
+import com.orderafk.sadetv.ui.ViewModelPlayerActions
+import com.orderafk.sadetv.ui.ViewModelSettingsActions
 
-/**
- * Entry point of the TV UI, implemented in Phase 5. Until then it offers the
- * way back, so that picking "TV Box" on a tablet is not a dead end.
- */
+/** TV box UI: always fullscreen TV, with everything else as an overlay. */
 @Composable
-fun TvApp(viewModel: MainViewModel) = TvPlaceholder { viewModel.setUiMode(UiMode.TOUCH) }
-
-@Composable
-internal fun TvPlaceholder(onUseTouch: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Surface(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                Text(stringResource(R.string.tv_coming), style = MaterialTheme.typography.headlineMedium)
-                Button(
-                    onClick = onUseTouch,
-                    modifier = Modifier
-                        .focusRequester(focus)
-                        // tv-material buttons react to the remote only, not to a finger.
-                        .pointerInput(onUseTouch) { detectTapGestures { onUseTouch() } },
-                ) {
-                    Text(stringResource(R.string.tv_use_touch), style = MaterialTheme.typography.titleLarge)
-                }
-            }
+fun TvApp(viewModel: MainViewModel, controller: SadePlayerController, onExit: () -> Unit) {
+    val app by viewModel.app.collectAsStateWithLifecycle()
+    val player by viewModel.player.collectAsStateWithLifecycle()
+    val home by viewModel.home.collectAsStateWithLifecycle()
+    val exit by rememberUpdatedState(onExit)
+    val actions = remember(viewModel) {
+        ViewModelTvActions(viewModel) {
+            viewModel.stopPlayback()
+            exit()
         }
     }
+
+    LaunchedEffect(viewModel) { viewModel.resumeLastChannel() }
+
+    TvPlayerScreen(
+        state = player,
+        home = home,
+        themeMode = app?.themeMode ?: ThemeMode.SYSTEM,
+        actions = actions,
+        video = { PlayerHost(controller, Modifier.fillMaxSize()) },
+        settings = { refocus, onClose ->
+            val state by viewModel.settings.collectAsStateWithLifecycle()
+            val close by rememberUpdatedState(onClose)
+            val settingsActions = remember(viewModel) {
+                ViewModelSettingsActions(viewModel) {
+                    viewModel.onSettingsClosed()
+                    close()
+                }
+            }
+            TvSettingsScreen(state, settingsActions, refocus)
+        },
+    )
+}
+
+private class ViewModelTvActions(
+    private val viewModel: MainViewModel,
+    exit: () -> Unit,
+) : ViewModelPlayerActions(viewModel, exit), TvPlayerActions {
+    /** From the drawer: its tab becomes the list that up and down step through. */
+    override fun onZap(channelId: String) = viewModel.play(channelId)
+    override fun onSelectCategory(categoryId: String) = viewModel.selectCategory(categoryId)
+    override fun onOpenDrawer() = viewModel.selectPlayingCategory()
+    override fun onThemeMode(mode: ThemeMode) = viewModel.setThemeMode(mode)
 }

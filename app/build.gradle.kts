@@ -1,9 +1,29 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+// Release signing is optional: without keystore.properties (see
+// keystore.properties.example) the release APK is built unsigned.
+// Neither that file nor the keystore may be committed; .gitignore covers both.
+val keystoreFile: File = rootProject.file("keystore.properties")
+val keystore: Map<String, String>? = if (keystoreFile.exists()) {
+    val properties = Properties().apply { keystoreFile.reader().use(::load) }
+    listOf("storeFile", "storePassword", "keyAlias", "keyPassword").associateWith { name ->
+        properties.getProperty(name)?.trim()?.ifEmpty { null }
+            ?: throw GradleException("keystore.properties: '$name' is missing.")
+    }.also {
+        // Better than an APK that silently stays unsigned.
+        val store = rootProject.file(it.getValue("storeFile"))
+        if (!store.isFile) throw GradleException("keystore.properties: no keystore at $store")
+    }
+} else {
+    null
 }
 
 android {
@@ -26,8 +46,20 @@ android {
         localeFilters += listOf("tr")
     }
 
+    signingConfigs {
+        keystore?.let {
+            create("release") {
+                storeFile = rootProject.file(it.getValue("storeFile"))
+                storePassword = it.getValue("storePassword")
+                keyAlias = it.getValue("keyAlias")
+                keyPassword = it.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

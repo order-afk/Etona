@@ -58,7 +58,9 @@ class MainActivity : ComponentActivity() {
                 PlaybackMode.TOUCH -> SadeTvTheme(state.themeMode) {
                     TouchApp(viewModel, app.playerController, isDark)
                 }
-                PlaybackMode.TV -> SadeTvTvTheme(state.themeMode) { TvApp(viewModel) }
+                PlaybackMode.TV -> SadeTvTvTheme(state.themeMode) {
+                    TvApp(viewModel, app.playerController, onExit = ::finish)
+                }
             }
         }
     }

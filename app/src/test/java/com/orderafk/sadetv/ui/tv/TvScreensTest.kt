@@ -1,0 +1,641 @@
+package com.orderafk.sadetv.ui.tv
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import com.orderafk.sadetv.data.channels.Channel
+import com.orderafk.sadetv.data.settings.ThemeMode
+import com.orderafk.sadetv.data.settings.UiMode
+import com.orderafk.sadetv.data.settings.VideoQuality
+import com.orderafk.sadetv.player.FailureReason
+import com.orderafk.sadetv.player.PlaybackAction
+import com.orderafk.sadetv.player.PlaybackMode
+import com.orderafk.sadetv.player.PlaybackState
+import com.orderafk.sadetv.ui.CategoryUi
+import com.orderafk.sadetv.ui.ChannelUi
+import com.orderafk.sadetv.ui.HomeUiState
+import com.orderafk.sadetv.ui.PlayerUiState
+import com.orderafk.sadetv.ui.SettingsActions
+import com.orderafk.sadetv.ui.SettingsUiState
+import com.orderafk.sadetv.ui.onEmptyActivity
+import com.orderafk.sadetv.ui.theme.SadeTvTvTheme
+import com.orderafk.sadetv.ui.useRemote
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Drives the TV UI with the keys of the G10 remote, and with a finger. The
+ * screens get their state from a tiny stand-in for the view model.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") // 1920x1080, as TV boxes report it
+class TvScreensTest {
+    private val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule val rules: RuleChain = compose.onEmptyActivity()
+
+    private val events = mutableListOf<String>()
+    private val national = List(20) { ui("u$it", "Ulusal $it") }
+    private val news = List(4) { ui("h$it", "Haber $it") }
+
+    private var category by mutableStateOf("ulusal")
+    private var current by mutableStateOf("u12")
+    private var playback by mutableStateOf<PlaybackState>(PlaybackState.Playing(channel("u12")))
+    private var quality by mutableStateOf(VideoQuality.AUTO)
+
+    /** Replaces the device's own idea of whether a finger or the remote is in use. */
+    private var inputMode: FakeInputMode? = null
+    private var theme by mutableStateOf(ThemeMode.DARK)
+    private var favorites by mutableStateOf(emptySet<String>())
+    private var newsEmpty by mutableStateOf(false)
+    private var settings by mutableStateOf(SettingsUiState(uiMode = UiMode.TV, remoteConfigUrl = "https://a.example/c.json"))
+
+    // ------------------------------------------------------------- Key map
+
+    @Test
+    fun upAndDown_changeChannelAndShowTheInfoBarForFourSeconds() {
+        showPlayer()
+        compose.mainClock.advanceTimeBy(5_000)
+        infoBar().assertDoesNotExist()
+
+        compose.mainClock.autoAdvance = false
+        press(Key.DirectionUp)
+        infoBar().assertIsDisplayed()
+        compose.onNodeWithText("Şu an: Program u12").assertIsDisplayed()
+        compose.onNodeWithText("Sonra: Sonraki u12").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(3_500)
+        infoBar().assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(1_000)
+        infoBar().assertDoesNotExist()
+
+        for (key in listOf(Key.DirectionDown, Key.ChannelUp, Key.ChannelDown)) press(key)
+        infoBar().assertIsDisplayed()
+        assertEquals(listOf("next", "previous", "next", "previous"), events)
+    }
+
+    @Test
+    fun heldButton_changesOnlyOneChannel() {
+        showPlayer()
+        compose.onRoot().performKeyInput {
+            keyDown(Key.DirectionUp)
+            advanceEventTime(3_000) // Long enough for the key to repeat.
+            keyUp(Key.DirectionUp)
+        }
+        assertEquals(listOf("next"), events)
+    }
+
+    @Test
+    fun okAndLeft_openTheDrawerOnThePlayingChannel() {
+        showPlayer()
+        for (key in listOf(Key.DirectionCenter, Key.Enter, Key.DirectionLeft)) {
+            press(key)
+            focused("Ulusal 12").assertIsDisplayed()
+            compose.onNodeWithText("İzleniyor").assertIsDisplayed()
+            press(Key.Back)
+            compose.onNodeWithText("İzleniyor").assertDoesNotExist()
+        }
+        // The press that opened the drawer must not also choose a channel.
+        assertEquals(List(3) { "drawer" }, events)
+        press(Key.DirectionUp)
+        assertEquals("the keys work again after closing", "next", events.last())
+    }
+
+    @Test
+    fun back_asksForConfirmationOnlyWithoutOverlay() {
+        showPlayer()
+        press(Key.DirectionRight)
+        press(Key.Back) // Closes the menu.
+        compose.onNodeWithText(EXIT_HINT).assertDoesNotExist()
+
+        compose.mainClock.autoAdvance = false
+        press(Key.Back)
+        compose.onNodeWithText(EXIT_HINT).assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(2_100)
+        nextFrame()
+        compose.onNodeWithText(EXIT_HINT).assertDoesNotExist()
+        press(Key.Back) // Too late: this is a first press again.
+        compose.onNodeWithText(EXIT_HINT).assertIsDisplayed()
+        assertEquals(emptyList<String>(), events)
+        compose.mainClock.advanceTimeBy(1_000)
+        press(Key.Back)
+        assertEquals(listOf("exit"), events)
+    }
+
+    // -------------------------------------------------------------- Drawer
+
+    @Test
+    fun drawer_selectsWithOk() {
+        showPlayer()
+        press(Key.DirectionLeft)
+        press(Key.DirectionDown)
+        focused("Ulusal 13").assertIsDisplayed()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("drawer", "zap u13"), events)
+        infoBar().assertIsDisplayed()
+        press(Key.DirectionLeft)
+        focused("Ulusal 13").assertIsDisplayed()
+    }
+
+    @Test
+    fun drawer_focusMovesBetweenRowsAndTabsWithoutGettingLost() {
+        showPlayer()
+        press(Key.DirectionLeft)
+        repeat(30) { press(Key.DirectionDown) }
+        focused("Ulusal 19").assertIsDisplayed()
+
+        press(Key.DirectionLeft) // From anywhere to the tabs.
+        focusedTab("Ulusal")
+        press(Key.DirectionDown) // And back to the same row.
+        focused("Ulusal 19").assertIsDisplayed()
+        repeat(19) { press(Key.DirectionUp) }
+        focused("Ulusal 0").assertIsDisplayed()
+        press(Key.DirectionUp)
+        focusedTab("Ulusal")
+        press(Key.DirectionUp)
+        focusedTab("Ulusal")
+
+        press(Key.DirectionRight) // The next tab switches the list at once.
+        focusedTab("Haber")
+        compose.onNodeWithText("Haber 0").assertIsDisplayed()
+        press(Key.DirectionRight)
+        focusedTab("Haber")
+        press(Key.DirectionDown)
+        focused("Haber 0").assertIsDisplayed()
+
+        press(Key.DirectionUp)
+        press(Key.DirectionLeft)
+        focusedTab("Ulusal")
+        press(Key.DirectionDown) // Returns to the channel on air.
+        focused("Ulusal 12").assertIsDisplayed()
+    }
+
+    @Test
+    fun drawer_emptyTabAndVanishingRowsDoNotTrapTheFocus() {
+        showPlayer()
+        press(Key.DirectionLeft)
+        press(Key.DirectionLeft)
+        press(Key.DirectionLeft)
+        focusedTab("Favoriler")
+        compose.onNodeWithText("Henüz favori kanalınız yok.", substring = true).assertIsDisplayed()
+        press(Key.DirectionDown)
+        focusedTab("Favoriler")
+
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        focused("Haber 0").assertIsDisplayed()
+        newsEmpty = true // The list is refreshed while a row has the focus.
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        focusedTab("Haber")
+        newsEmpty = false
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        focused("Haber 0").assertIsDisplayed()
+    }
+
+    // ---------------------------------------------------------- Quick menu
+
+    @Test
+    fun menu_offersQualityFavoriteThemeAndSettings() {
+        showPlayer()
+        press(Key.DirectionRight)
+        focused("Kalite")
+        press(Key.DirectionCenter)
+        focused("Otomatik (Maks. 1080p)")
+        for (hidden in listOf("2160p", "4K", "360p")) {
+            compose.onNodeWithText(hidden, substring = true).assertDoesNotExist()
+        }
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        focused("Kalite")
+        compose.onNodeWithText("720p").assertIsDisplayed()
+
+        press(Key.DirectionDown)
+        focused("Favorilere ekle")
+        press(Key.DirectionCenter)
+        focused("Favorilerden çıkar")
+
+        press(Key.DirectionDown)
+        focused("Tema")
+        press(Key.DirectionCenter)
+        focused("Koyu")
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        focused("Tema")
+        compose.onNodeWithText("Açık").assertIsDisplayed()
+
+        // Back goes one step at a time.
+        press(Key.DirectionCenter)
+        press(Key.Back)
+        focused("Tema")
+
+        press(Key.DirectionDown)
+        focused("Ayarlar")
+        press(Key.DirectionDown)
+        focused("Ayarlar")
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Arayüz Modu").assertIsDisplayed()
+        assertEquals(listOf("quality P720", "favorite u12", "theme LIGHT"), events)
+        press(Key.Back)
+        press(Key.DirectionUp)
+        assertEquals("next", events.last())
+    }
+
+    // ------------------------------------------------------ Player messages
+
+    @Test
+    fun failedAndPaused_haveFocusableButtonsAndKeepTheKeyMap() {
+        playback = PlaybackState.Failed(
+            channel("u12"),
+            FailureReason.ALL_STREAMS_FAILED,
+            listOf(PlaybackAction.RETRY, PlaybackAction.NEXT_CHANNEL),
+        )
+        showPlayer()
+        compose.mainClock.advanceTimeBy(30_000)
+        infoBar().assertIsDisplayed()
+        focused("Tekrar Dene")
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        focused("Sonraki Kanal")
+        press(Key.DirectionCenter)
+        press(Key.DirectionUp)
+        assertEquals(listOf("RETRY", "NEXT_CHANNEL", "next"), events)
+
+        press(Key.DirectionRight) // Past the last button: the menu.
+        focused("Kalite")
+        press(Key.Back)
+        focused("Tekrar Dene")
+        press(Key.DirectionLeft) // Past the first one: the channels.
+        focused("Ulusal 12")
+        press(Key.Back)
+
+        playback = PlaybackState.Paused(channel("u12"))
+        compose.waitForIdle()
+        focused("Devam Et")
+        press(Key.DirectionCenter)
+        assertEquals("RESUME", events.last())
+
+        playback = PlaybackState.Failed(channel("u12"), FailureReason.OFFLINE, listOf(PlaybackAction.RETRY))
+        compose.waitForIdle()
+        focused("Tekrar Dene")
+        compose.onNodeWithText("Sonraki Kanal").assertDoesNotExist()
+
+        // Once it plays, the root has the keys back.
+        playback = PlaybackState.Playing(channel("u12"))
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        assertEquals("previous", events.last())
+    }
+
+    @Test
+    fun remoteAfterFinger_findsTheButtonsAgain() {
+        playback = PlaybackState.Failed(channel("u12"), FailureReason.OFFLINE, listOf(PlaybackAction.RETRY))
+        inputMode = FakeInputMode(InputMode.Touch)
+        showPlayer()
+        compose.onNodeWithText("Tekrar Dene").assertIsNotFocused()
+        compose.onRoot().performTouchInput { click(Offset(width * 0.9f, height * 0.1f)) }
+        compose.onNodeWithText("Kalite").assertIsDisplayed().assertIsNotFocused()
+
+        inputMode?.inputMode = InputMode.Keyboard
+        compose.waitForIdle()
+        focused("Kalite")
+        press(Key.Back)
+        focused("Tekrar Dene")
+
+        // Too short to be seen as a change, but the button has lost the focus all the same.
+        compose.runOnUiThread {
+            for (mode in listOf(InputMode.Touch, InputMode.Keyboard)) {
+                inputMode?.inputMode = mode
+                Snapshot.sendApplyNotifications()
+            }
+        }
+        compose.waitForIdle()
+        focused("Tekrar Dene")
+    }
+
+    @Test
+    fun openPanel_hidesInfoBarAndExitHint() {
+        showPlayer()
+        infoBar().assertIsDisplayed()
+        press(Key.Back)
+        compose.onNodeWithText(EXIT_HINT).assertIsDisplayed()
+        press(Key.DirectionLeft)
+        infoBar().assertDoesNotExist()
+        compose.onNodeWithText(EXIT_HINT).assertDoesNotExist()
+        press(Key.Back) // Closes the drawer; the earlier press must not count towards leaving.
+        press(Key.Back)
+        assertFalse("exit" in events)
+    }
+
+    @Test
+    fun retrying_isAnnouncedWithoutTakingTheKeys() {
+        playback = PlaybackState.Retrying(channel("u12"))
+        showPlayer()
+        compose.onNodeWithText("Yayın bağlanıyor", substring = true).assertIsDisplayed()
+        press(Key.DirectionUp)
+        assertEquals(listOf("next"), events)
+    }
+
+    // ----------------------------------------------- Finger instead of remote
+
+    @Test
+    fun finger_canAlwaysLeaveTvMode() {
+        showPlayer(remote = false)
+        tapVideo(0.8f)
+        compose.onNodeWithText("Ayarlar").assertHeightIsAtLeast(56.dp).performClick()
+        compose.onNodeWithText("Tablet ve Telefon").performClick()
+        compose.onNodeWithText("Otomatik").performClick()
+        assertEquals(listOf("mode TOUCH", "mode AUTO"), events)
+        compose.onNodeWithText("Geri").performClick()
+        compose.onNodeWithText("Arayüz Modu").assertDoesNotExist()
+    }
+
+    @Test
+    fun finger_usesDrawerAndMenu() {
+        showPlayer(remote = false)
+        tapVideo(0.2f)
+        compose.onNodeWithText("Haber").performClick()
+        compose.onNodeWithText("Haber 2").performClick()
+        assertEquals(listOf("drawer", "zap h2"), events)
+
+        tapVideo(0.2f)
+        tapVideo(0.9f) // Beside the drawer: closes it.
+        compose.onNodeWithText("İzleniyor").assertDoesNotExist()
+
+        tapVideo(0.9f)
+        compose.onNodeWithText("Kalite").performClick()
+        compose.onNodeWithText("480p").performClick()
+        compose.onNodeWithText("Favorilere ekle").performClick()
+        compose.onNodeWithText("Tema").performClick()
+        compose.onNodeWithText("Sistem").performClick()
+        tapVideo(0.1f)
+        compose.onNodeWithText("Kalite").assertDoesNotExist()
+        assertEquals(listOf("quality P480", "favorite h2", "theme SYSTEM"), events.drop(3))
+    }
+
+    // ------------------------------------------------------------ Settings
+
+    @Test
+    fun settings_reachEveryOptionWithTheRemote() {
+        settings = settings.copy(externalM3uEnabled = true)
+        openSettings()
+        focused("✓ Koyu")
+        press(Key.DirectionLeft)
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        pressUntilFocused(Key.DirectionDown, "Listeyi Şimdi Yenile")
+        press(Key.DirectionCenter)
+        pressUntilFocused(Key.DirectionDown, "Harici listeyi kullan")
+        press(Key.DirectionCenter)
+        pressUntilFocused(Key.DirectionDown, "Varsayılanlara Sıfırla")
+        pressUntilFocused(Key.DirectionUp, "Tablet ve Telefon", "Otomatik", "✓ TV Box")
+        pressUntilFocused(Key.DirectionLeft, "Otomatik")
+        press(Key.DirectionCenter)
+        assertEquals(listOf("theme LIGHT", "refresh", "external false", "mode AUTO"), events)
+        pressUntilFocused(Key.DirectionUp, "Geri")
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Arayüz Modu").assertDoesNotExist()
+        press(Key.DirectionUp)
+        assertEquals("next", events.last())
+    }
+
+    @Test
+    fun settings_editAddressWithTheRemote() {
+        openSettings()
+        pressUntilFocused(Key.DirectionDown, "Adresi Değiştir")
+        press(Key.DirectionCenter)
+        val field = compose.onNode(hasSetTextAction())
+        field.assertIsFocused()
+        field.performTextReplacement("http://yanlis")
+        press(Key.DirectionUp)
+        field.assertIsFocused()
+        press(Key.DirectionDown) // The arrow keys leave the text field.
+        focused("Kaydet")
+        press(Key.DirectionCenter)
+        assertEquals(listOf("remote http://yanlis"), events)
+
+        settings = settings.copy(remoteUrlRejected = true)
+        focused("Adresi Değiştir")
+        compose.onNodeWithText("Adres geçersiz. https:// ile başlamalı.").assertExists()
+        press(Key.DirectionCenter)
+        compose.onNode(hasSetTextAction() and hasText("http://yanlis")).assertExists() // Not typed for nothing.
+        press(Key.Back)
+        focused("Adresi Değiştir")
+        assertEquals(1, events.size)
+    }
+
+    @Test
+    fun settings_resetStartsOnCancel() {
+        openSettings()
+        pressUntilFocused(Key.DirectionDown, "Varsayılanlara Sıfırla")
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Favori kanallarınız silinmez.", substring = true).assertIsDisplayed()
+        focused("Vazgeç")
+        press(Key.DirectionCenter)
+        focused("Varsayılanlara Sıfırla")
+        assertEquals(emptyList<String>(), events)
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        focused("Evet, sıfırla")
+        press(Key.DirectionCenter)
+        assertEquals(listOf("reset"), events)
+    }
+
+    @Test
+    fun settings_workWithAFinger() {
+        openSettings(remote = false)
+        compose.onNodeWithText("Listeyi Şimdi Yenile").performScrollTo().performClick()
+        compose.onNodeWithText("Harici listeyi kullan").performScrollTo().performClick()
+        compose.onNodeWithText("Adresi Değiştir").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("https://b.example/c.json")
+        compose.onNodeWithText("Kaydet").performClick()
+        compose.onNode(hasText("Varsayılanlara Sıfırla") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("Evet, sıfırla").performClick()
+        assertEquals(listOf("refresh", "external true", "remote https://b.example/c.json", "reset"), events)
+    }
+
+    // ------------------------------------------------------------- Helpers
+
+    private fun showPlayer(remote: Boolean = true) {
+        if (remote) useRemote()
+        compose.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides (inputMode ?: LocalInputModeManager.current)) {
+                Player()
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Composable
+    private fun Player() {
+        SadeTvTvTheme(theme) {
+            val visible = when (category) {
+                "ulusal" -> national
+                "haber" -> if (newsEmpty) emptyList() else news
+                else -> emptyList()
+            }
+            val channel = (national + news).first { it.id == current }
+            TvPlayerScreen(
+                state = PlayerUiState(
+                    playback, channel.copy(isFavorite = current in favorites), national, PlaybackMode.TV, quality,
+                ),
+                home = HomeUiState(false, CATEGORIES, category, visible),
+                themeMode = theme,
+                actions = playerActions,
+                video = { },
+                settings = { refocus, onClose ->
+                    TvSettingsScreen(settings.copy(themeMode = theme), settingsActions(onClose), refocus)
+                },
+            )
+        }
+    }
+
+    private val playerActions = object : TvPlayerActions {
+        override fun onPrevious() { events += "previous" }
+        override fun onNext() { events += "next" }
+        override fun onZap(channelId: String) {
+            events += "zap $channelId"
+            current = channelId
+        }
+        override fun onSelectQuality(quality: VideoQuality) {
+            events += "quality $quality"
+            this@TvScreensTest.quality = quality
+        }
+        override fun onToggleFavorite(channelId: String) {
+            events += "favorite $channelId"
+            favorites = favorites + channelId
+        }
+        override fun onPlaybackAction(action: PlaybackAction) { events += action.name }
+        override fun onExit() { events += "exit" }
+        override fun onSelectCategory(categoryId: String) { category = categoryId }
+        override fun onOpenDrawer() {
+            events += "drawer"
+            category = if (current.startsWith("u")) "ulusal" else "haber"
+        }
+        override fun onThemeMode(mode: ThemeMode) {
+            events += "theme $mode"
+            theme = mode
+        }
+    }
+
+    private fun settingsActions(onClose: () -> Unit) = object : SettingsActions {
+        override fun onThemeMode(mode: ThemeMode) = playerActions.onThemeMode(mode)
+        override fun onUiMode(mode: UiMode) { events += "mode $mode" }
+        override fun onSaveRemoteUrl(url: String) { events += "remote $url" }
+        override fun onRefresh() { events += "refresh" }
+        override fun onExternalEnabled(enabled: Boolean) { events += "external $enabled" }
+        override fun onSaveExternalUrl(url: String) { events += "m3u $url" }
+        override fun onReset() { events += "reset" }
+        override fun onExit() = onClose()
+    }
+
+    private fun openSettings(remote: Boolean = true) {
+        showPlayer(remote)
+        tapVideo(0.8f)
+        compose.onNodeWithText("Ayarlar").performClick()
+        if (remote) useRemote() // The taps above switched to finger mode.
+        compose.waitForIdle()
+        if (remote && focusedCount("✓ Koyu") == 0) press(Key.DirectionDown)
+    }
+
+    private fun press(key: Key) {
+        if (key == Key.Back) {
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        } else {
+            compose.onRoot().performKeyInput { pressKey(key) }
+        }
+        nextFrame()
+    }
+
+    /** With the clock stopped, state changes made by a key still have to be composed. */
+    private fun nextFrame() {
+        compose.waitForIdle()
+        if (!compose.mainClock.autoAdvance) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+    }
+
+    private fun focusedCount(text: String) =
+        compose.onAllNodes(hasText(text) and isFocused()).fetchSemanticsNodes().size
+
+    private fun pressUntilFocused(key: Key, vararg texts: String) {
+        repeat(25) {
+            if (texts.any { focusedCount(it) > 0 }) return
+            press(key)
+        }
+        throw AssertionError("${texts.toList()} not reached with $key")
+    }
+
+    /** The only focused element, which must show [text]. */
+    private fun focused(text: String) = compose.onNode(isFocused()).also { node ->
+        node.assert(hasText(text))
+    }
+
+    private fun focusedTab(name: String) = focused(name).assertIsSelected()
+
+    private fun infoBar() = compose.onNodeWithTag(INFO_BAR_TAG)
+
+    private fun tapVideo(xFraction: Float) {
+        compose.onRoot().performTouchInput { click(Offset(width * xFraction, height * 0.45f)) }
+        compose.waitForIdle()
+    }
+
+    private companion object {
+        const val EXIT_HINT = "Çıkmak için tekrar Geri tuşuna basın"
+        val CATEGORIES = listOf(
+            CategoryUi("favoriler", null), CategoryUi("ulusal", "Ulusal"), CategoryUi("haber", "Haber"),
+        )
+
+        fun channel(id: String) = Channel(id, id, "ulusal")
+        fun ui(id: String, name: String) =
+            ChannelUi(id, name, null, "Program $id", "Sonraki $id", isFavorite = false)
+    }
+}
+
+private class FakeInputMode(initial: InputMode) : InputModeManager {
+    override var inputMode by mutableStateOf(initial)
+    override fun requestInputMode(inputMode: InputMode) = false
+}

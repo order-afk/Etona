@@ -31,6 +31,8 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,6 +80,9 @@ class MainViewModelTest {
     /** Null makes the remote list fail. */
     @Volatile private var remoteConfig: String? = null
 
+    /** The server answers only once this is open. */
+    @Volatile private var configGate = CountDownLatch(0)
+
     private lateinit var client: OkHttpClient
     private lateinit var database: EpgDatabase
     private lateinit var preferences: UserPreferencesRepository
@@ -91,8 +96,10 @@ class MainViewModelTest {
             HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory(), false,
         )
         configServer.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest) =
-                remoteConfig?.let { MockResponse().setBody(it) } ?: MockResponse().setResponseCode(500)
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                configGate.await(5, TimeUnit.SECONDS)
+                return remoteConfig?.let { MockResponse().setBody(it) } ?: MockResponse().setResponseCode(500)
+            }
         }
         configServer.start()
         val trust = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
@@ -258,7 +265,7 @@ class MainViewModelTest {
         val failed = model.player.value.playback as PlaybackState.Failed
         assertEquals(FailureReason.ALL_STREAMS_FAILED, failed.reason)
         assertEquals("Kanal A", model.player.value.channel?.name)
-        assertNull("a broken channel is not remembered", stored().lastWatchedChannelId)
+        assertEquals("remembered although it does not play", "a", stored().lastWatchedChannelId)
 
         model.perform(PlaybackAction.NEXT_CHANNEL)
         awaitPlaying("c")
@@ -295,14 +302,113 @@ class MainViewModelTest {
         awaitPlaying("a")
     }
 
+    // ------------------------------------------------------------ TV start
+
+    @Test
+    fun tvStart_firstRunPlaysTheFirstFavorite() {
+        server.audio("a")
+        start(isTelevision = true)
+        model.resumeLastChannel()
+        awaitPlaying("a")
+        assertEquals(listOf("a", "c"), model.player.value.playlist.map { it.id })
+        assertEquals(PlaybackMode.TV, controller.mode)
+    }
+
+    @Test
+    fun tvStart_returnsToTheExactChannelAndItsList() {
+        for (id in listOf("a", "b", "c", "d")) server.audio(id)
+        start(isTelevision = true)
+        model.selectCategory("haber")
+        await("news") { shown() == listOf("c", "d") }
+        model.play("c")
+        model.next()
+        // Saved at once, not only when the picture is there.
+        await("d saved") { stored().lastWatchedChannelId == "d" }
+        controller.stop()
+
+        start(isTelevision = true)
+        model.resumeLastChannel()
+        awaitPlaying("d")
+        assertEquals(listOf("c", "d"), model.player.value.playlist.map { it.id })
+        assertEquals("haber", model.home.value.selectedCategoryId)
+
+        model.resumeLastChannel() // E.g. a recreated activity: nothing to do.
+        assertEquals("d", controller.state.value.channel?.id)
+
+        // Touch mode stops playback; coming back starts it again.
+        model.stopPlayback()
+        model.resumeLastChannel()
+        awaitPlaying("d")
+    }
+
+    @Test
+    fun tvStart_waitsForAnExternalChannel() {
+        server.audio("a")
+        val stream = server.audio("ext")
+        val list = server.text("/list.m3u", "#EXTM3U\n#EXTINF:-1,Dış 1\n$stream")
+        start(isTelevision = true)
+        model.saveExternalM3uUrl(list)
+        model.setExternalM3uEnabled(true)
+        await("loaded") { model.settings.value.externalStatus == ExternalStatus.Loaded(1) }
+        model.selectCategory("harici")
+        await("shown") { model.home.value.channels.singleOrNull()?.name == "Dış 1" }
+        val id = shown().single()
+        model.play(id)
+        await("saved") { stored().lastWatchedChannelId == id }
+        controller.stop()
+
+        start(isTelevision = true)
+        model.resumeLastChannel()
+        awaitPlaying(id)
+
+        // Switched off meanwhile: the first favorite instead.
+        controller.stop()
+        model.setExternalM3uEnabled(false)
+        await("off") { !stored().externalM3uEnabled }
+        start(isTelevision = true)
+        model.resumeLastChannel()
+        awaitPlaying("a")
+    }
+
+    @Test
+    fun tvStart_recoversWhenTheRealListReplacesPlaceholders() {
+        server.audio("a")
+        // The same channels without addresses, as bundled with the app.
+        start(config().replace(Regex("\"url\":\"[^\"]*\""), "\"url\":\"\""), isTelevision = true)
+        model.resumeLastChannel()
+        await("failed") { model.player.value.playback is PlaybackState.Failed }
+        remoteConfig = config()
+        model.refreshChannels()
+        awaitPlaying("a")
+    }
+
+    @Test
+    fun drawer_opensOnTheTabOfTheChannelOnAir() {
+        start(isTelevision = true)
+        model.selectCategory("ulusal")
+        await("national") { shown() == listOf("a", "b") }
+        model.play("b")
+        model.selectCategory("haber") // Browsing without choosing anything.
+        await("news") { shown() == listOf("c", "d") }
+        model.selectPlayingCategory()
+        await("back to b") { shown() == listOf("a", "b") }
+
+        model.selectCategory("ulusal")
+        model.play("a")
+        model.selectPlayingCategory()
+        assertEquals("a tab that has the channel stays", "ulusal", model.home.value.selectedCategoryId)
+    }
+
     // ------------------------------------------------------------ Settings
 
     @Test
     fun refresh_reportsSuccessAndFailure() {
         start()
         remoteConfig = config().replace("Kanal A", "Yeni Ad")
+        configGate = CountDownLatch(1)
         model.refreshChannels()
-        assertEquals(RefreshStatus.RUNNING, latest { model.settings.value.refreshStatus })
+        await("running") { model.settings.value.refreshStatus == RefreshStatus.RUNNING }
+        configGate.countDown()
         await("updated") { model.settings.value.refreshStatus == RefreshStatus.UPDATED }
         await("renamed") { ui("a").name == "Yeni Ad" }
 

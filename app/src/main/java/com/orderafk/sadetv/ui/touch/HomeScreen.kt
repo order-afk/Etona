@@ -46,7 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.orderafk.sadetv.R
 import com.orderafk.sadetv.data.channels.FAVORITES_CATEGORY_ID
+import com.orderafk.sadetv.ui.CardShape
 import com.orderafk.sadetv.ui.CategoryUi
+import com.orderafk.sadetv.ui.ChannelLogo
 import com.orderafk.sadetv.ui.ChannelUi
 import com.orderafk.sadetv.ui.HomeUiState
 import com.orderafk.sadetv.ui.theme.SadeTvDimens

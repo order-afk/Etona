@@ -78,6 +78,9 @@ class SadePlayerController internal constructor(
     private var trackSelector: DefaultTrackSelector? = null
     private var playlist: List<Channel> = emptyList()
     private var channel: Channel? = null
+
+    /** Newer version of [channel] from a refreshed list, used from its next start on. */
+    private var latestChannel: Channel? = null
     private var fallback: StreamFallback? = null
     private var foreground = true
 
@@ -133,9 +136,24 @@ class SadePlayerController internal constructor(
      */
     fun play(newChannel: Channel, channels: List<Channel> = playlist) {
         playlist = channels
-        if (newChannel == channel && isActive()) return
+        if (newChannel.id == channel?.id && isActive()) return
         channel = newChannel
         startChannel()
+    }
+
+    /**
+     * Applies a refreshed channel list. What is on air goes on undisturbed and
+     * uses its new addresses the next time it starts. A channel that had failed
+     * starts by itself if its addresses changed.
+     */
+    fun updateChannels(channels: List<Channel>) {
+        val byId = channels.associateBy { it.id }
+        playlist = playlist.map { byId[it.id] ?: it }
+        val current = channel ?: return
+        val updated = byId[current.id] ?: return
+        latestChannel = updated
+        val failed = (_state.value as? PlaybackState.Failed)?.reason == FailureReason.ALL_STREAMS_FAILED
+        if (failed && foreground && updated.streams != current.streams) startChannel()
     }
 
     fun next() = step(1)
@@ -198,7 +216,9 @@ class SadePlayerController internal constructor(
     }
 
     private fun startChannel() {
-        val current = channel ?: return
+        val current = latestChannel?.takeIf { it.id == channel?.id } ?: channel ?: return
+        channel = current
+        latestChannel = null
         val streams = current.playableStreams
         fallback = null
         when {
@@ -275,13 +295,13 @@ class SadePlayerController internal constructor(
             val current = channel ?: return
             if (fallback == null || !foreground || player !== _player.value) return
             val error = player.playerError
+            // Checked on the event only: right after a switch the property still holds
+            // the previous stream's size.
+            if (events.contains(Player.EVENT_VIDEO_SIZE_CHANGED)) checkVideoSize()
             when {
                 error != null -> onStreamFailed(error)
                 // A live channel never ends by itself.
                 player.playbackState == Player.STATE_ENDED -> onStreamFailed()
-                // Checked on the event only: right after a switch the property still holds
-                // the previous stream's size.
-                events.contains(Player.EVENT_VIDEO_SIZE_CHANGED) && !checkVideoSize() -> onStreamFailed()
                 !checkTracks(player.currentTracks) -> onStreamFailed()
                 !player.playWhenReady -> {
                     // Only a permanent audio focus loss clears this flag.
@@ -314,8 +334,8 @@ class SadePlayerController internal constructor(
     /**
      * Returns false if the stream has video but none that may be played;
      * sound without picture would look broken. Streams that merely miss the
-     * chosen quality play their smallest track within the cap. If there is no
-     * such track either, the mode decides whether the smallest one may exceed it.
+     * chosen quality play their smallest track within the cap. As a last resort,
+     * a stream with nothing within the cap plays its smallest track above it.
      */
     private fun checkTracks(tracks: Tracks): Boolean {
         val video = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
@@ -325,30 +345,27 @@ class SadePlayerController internal constructor(
 
         val playable = video.supportedFormats()
         val withinCap = playable.filter { mode.allows(it.width, it.height) }
-        val candidates = withinCap.ifEmpty { if (mode.playsOversizedAsLastResort) playable else emptyList() }
-        val smallest = candidates.minByOrNull { it.height } ?: return false
+        val smallest = withinCap.ifEmpty { playable }.minByOrNull { it.height } ?: return false
         relaxedTracks = tracks
         trackSelector?.allowUpTo(maxOf(smallest.width, mode.maxWidth), smallest.height)
         return true
     }
 
     /**
-     * Handles the decoded size of streams that declare no resolution. A
-     * multi-quality stream steps down by bitrate until it fits the cap.
-     * Returns false if the picture is too large for the mode.
+     * Handles the decoded size of streams that declare no resolution: a
+     * multi-quality stream steps down by bitrate until it fits the cap. Its
+     * lowest quality plays whatever its size, as in [checkTracks].
      */
-    private fun checkVideoSize(): Boolean {
-        val player = _player.value ?: return true
-        if (mode.allows(player.videoSize.width, player.videoSize.height)) return true
+    private fun checkVideoSize() {
+        val player = _player.value ?: return
+        if (mode.allows(player.videoSize.width, player.videoSize.height)) return
         val current = player.videoFormat?.bitrate ?: Format.NO_VALUE
-        val lower = player.currentTracks.groups
+        player.currentTracks.groups
             .filter { it.type == C.TRACK_TYPE_VIDEO }
             .supportedFormats()
             .filter { it.height == Format.NO_VALUE && it.bitrate in 1 until current }
             .maxOfOrNull { it.bitrate }
-        if (lower == null) return mode.playsOversizedAsLastResort
-        trackSelector?.capBitrate(lower)
-        return true
+            ?.let { trackSelector?.capBitrate(it) }
     }
 
     private fun List<Tracks.Group>.supportedFormats(): List<Format> = flatMap { group ->

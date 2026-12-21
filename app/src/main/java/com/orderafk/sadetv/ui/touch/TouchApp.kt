@@ -13,12 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orderafk.sadetv.data.settings.ThemeMode
-import com.orderafk.sadetv.data.settings.UiMode
-import com.orderafk.sadetv.data.settings.VideoQuality
-import com.orderafk.sadetv.player.PlaybackAction
 import com.orderafk.sadetv.player.PlayerHost
 import com.orderafk.sadetv.player.SadePlayerController
 import com.orderafk.sadetv.ui.MainViewModel
+import com.orderafk.sadetv.ui.ViewModelPlayerActions
+import com.orderafk.sadetv.ui.ViewModelSettingsActions
 import com.orderafk.sadetv.ui.theme.SadeTvTheme
 
 private enum class Screen { HOME, PLAYER, SETTINGS }
@@ -29,8 +28,12 @@ fun TouchApp(viewModel: MainViewModel, controller: SadePlayerController, isDarkT
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
 
     LaunchedEffect(Unit) {
-        // Restored after process death: nothing is playing any more.
-        if (screen == Screen.PLAYER && controller.state.value.channel == null) screen = Screen.HOME
+        when {
+            // Coming from the TV UI, where a channel is always on.
+            screen != Screen.PLAYER -> viewModel.stopPlayback()
+            // Restored after process death: nothing is playing any more.
+            controller.state.value.channel == null -> screen = Screen.HOME
+        }
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -78,31 +81,4 @@ fun TouchApp(viewModel: MainViewModel, controller: SadePlayerController, isDarkT
             }
         }
     }
-}
-
-private class ViewModelPlayerActions(
-    private val viewModel: MainViewModel,
-    private val exit: () -> Unit,
-) : PlayerActions {
-    override fun onPrevious() = viewModel.previous()
-    override fun onNext() = viewModel.next()
-    override fun onZap(channelId: String) = viewModel.zapTo(channelId)
-    override fun onSelectQuality(quality: VideoQuality) = viewModel.setQuality(quality)
-    override fun onToggleFavorite(channelId: String) = viewModel.toggleFavorite(channelId)
-    override fun onPlaybackAction(action: PlaybackAction) = viewModel.perform(action)
-    override fun onExit() = exit()
-}
-
-private class ViewModelSettingsActions(
-    private val viewModel: MainViewModel,
-    private val exit: () -> Unit,
-) : SettingsActions {
-    override fun onThemeMode(mode: ThemeMode) = viewModel.setThemeMode(mode)
-    override fun onUiMode(mode: UiMode) = viewModel.setUiMode(mode)
-    override fun onSaveRemoteUrl(url: String) = viewModel.saveRemoteConfigUrl(url)
-    override fun onRefresh() = viewModel.refreshChannels()
-    override fun onExternalEnabled(enabled: Boolean) = viewModel.setExternalM3uEnabled(enabled)
-    override fun onSaveExternalUrl(url: String) = viewModel.saveExternalM3uUrl(url)
-    override fun onReset() = viewModel.resetSettings()
-    override fun onExit() = exit()
 }
