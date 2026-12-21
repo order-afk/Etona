@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Antenna -->
+    <path
+        android:strokeColor="#FFFFD54F"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M46,34 L54,42 L62,34" />
+    <!-- Screen frame -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32,42 h44 a4,4 0 0 1 4,4 v24 a4,4 0 0 1 -4,4 h-44 a4,4 0 0 1 -4,-4 v-24 a4,4 0 0 1 4,-4 z" />
+    <!-- Play triangle -->
+    <path
+        android:fillColor="#FF0B3D91"
+        android:pathData="M49,50 L63,58 L49,66 z" />
+    <!-- Stand -->
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M44,77 h20 v3 h-20 z" />
+</vector>

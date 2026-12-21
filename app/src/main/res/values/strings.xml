@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All user-facing text: plain, elderly-friendly Turkish. -->
+<resources>
+    <string name="app_name">Sade TV</string>
+    <string name="loading">Yükleniyor, lütfen bekleyin…</string>
+</resources>
