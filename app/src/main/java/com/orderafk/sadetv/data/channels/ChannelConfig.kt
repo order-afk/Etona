@@ -50,6 +50,12 @@ data class StreamSource(
 /** Id of the isolated category that holds external M3U channels. */
 const val EXTERNAL_CATEGORY_ID = "harici"
 
+/** Id of the virtual favorites tab; it holds references, not channels. */
+const val FAVORITES_CATEGORY_ID = "favoriler"
+
+/** Ids a remote config must not claim for its own categories. */
+internal val RESERVED_CATEGORY_IDS = setOf(EXTERNAL_CATEGORY_ID, FAVORITES_CATEGORY_ID)
+
 /** EPG ids worth storing: everything outside this set is dropped while parsing. */
 fun ChannelConfig.activeEpgIds(): Set<String> =
     channels.mapNotNullTo(LinkedHashSet()) { it.epgId?.trim()?.takeIf(String::isNotEmpty) }

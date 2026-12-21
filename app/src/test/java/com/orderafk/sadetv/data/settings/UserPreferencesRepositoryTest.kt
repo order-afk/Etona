@@ -121,6 +121,19 @@ class UserPreferencesRepositoryTest {
     }
 
     @Test
+    fun reset_restoresSettingsButKeepsPersonalData() = runBlocking {
+        repository.setThemeMode(ThemeMode.DARK)
+        repository.setExternalM3uEnabled(true)
+        repository.toggleFavorite("ntv", channels)
+        repository.setLastWatchedChannel("ntv")
+        repository.resetSettings()
+        assertEquals(
+            UserPreferences(customFavorites = setOf("trt1", "atv", "ntv"), lastWatchedChannelId = "ntv"),
+            current(),
+        )
+    }
+
+    @Test
     fun quality_respectsTheHardCapPerMode() = runBlocking<Unit> {
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { repository.setTouchQuality(VideoQuality.P1080) }

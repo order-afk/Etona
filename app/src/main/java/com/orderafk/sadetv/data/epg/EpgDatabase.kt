@@ -48,16 +48,17 @@ interface EpgDao {
     @Query("SELECT * FROM programs ORDER BY epgId, startMillis")
     suspend fun getAll(): List<EpgProgram>
 
-    /** Programs on air at [nowMillis] across all channels (channel grid). */
-    @Query("SELECT * FROM programs WHERE startMillis <= :nowMillis AND stopMillis > :nowMillis")
-    fun observeOnAir(nowMillis: Long): Flow<List<EpgProgram>>
-
-    /** The current program (if any) and the following ones of one channel. */
+    /**
+     * The program on air and the one after it, for every channel. At most two
+     * rows per channel, however much is stored.
+     */
     @Query(
-        "SELECT * FROM programs WHERE epgId = :epgId AND stopMillis > :nowMillis " +
-            "ORDER BY startMillis LIMIT :limit",
+        "SELECT * FROM programs AS p WHERE p.stopMillis > :nowMillis AND p.startMillis <= IFNULL(" +
+            "(SELECT MIN(n.startMillis) FROM programs AS n " +
+            "WHERE n.epgId = p.epgId AND n.startMillis > :nowMillis), :nowMillis) " +
+            "ORDER BY p.epgId, p.startMillis",
     )
-    fun observeUpcoming(epgId: String, nowMillis: Long, limit: Int): Flow<List<EpgProgram>>
+    fun observeNowAndNext(nowMillis: Long): Flow<List<EpgProgram>>
 
     @Query("SELECT * FROM refresh_state WHERE id = 0")
     suspend fun getRefreshState(): EpgRefreshState?

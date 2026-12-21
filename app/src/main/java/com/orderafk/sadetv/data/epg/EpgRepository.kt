@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -30,6 +31,9 @@ enum class EpgRefreshResult {
     FAILED,
 }
 
+/** Program titles; null where the feed has a gap. */
+data class NowAndNext(val now: String?, val next: String?)
+
 /** Keeps the next 24 hours of program data for active channels in Room. */
 class EpgRepository(
     client: OkHttpClient,
@@ -43,11 +47,16 @@ class EpgRepository(
     private val dao = database.epgDao()
     private val mutex = Mutex()
 
-    fun observeOnAir(nowMillis: Long = clock()): Flow<List<EpgProgram>> = dao.observeOnAir(nowMillis)
-
-    /** Current and next program of one channel. */
-    fun observeNowAndNext(epgId: String, nowMillis: Long = clock()): Flow<List<EpgProgram>> =
-        dao.observeUpcoming(epgId, nowMillis, limit = 2)
+    /** Current and next program per EPG id at [nowMillis]. */
+    fun observeNowAndNext(nowMillis: Long): Flow<Map<String, NowAndNext>> =
+        dao.observeNowAndNext(nowMillis).map { programs ->
+            programs.groupBy { it.epgId }.mapValues { (_, list) ->
+                NowAndNext(
+                    now = list.firstOrNull { it.startMillis <= nowMillis }?.title,
+                    next = list.firstOrNull { it.startMillis > nowMillis }?.title,
+                )
+            }
+        }
 
     /**
      * Prunes expired programs, then refreshes at most once every 12 hours.

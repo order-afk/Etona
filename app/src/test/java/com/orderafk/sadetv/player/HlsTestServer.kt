@@ -78,6 +78,19 @@ internal class HlsTestServer {
         return text("/$name.m3u8", "#EXTM3U\n$variants\n")
     }
 
+    /** Multi-variant video whose master playlist omits RESOLUTION, as some broadcasters do. */
+    fun undeclaredVideo(name: String, vararg bitrates: Int): String {
+        val variants = bitrates.joinToString("\n") { bitrate ->
+            text(
+                "/$name/$bitrate.m3u8",
+                "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\n/$name/$bitrate.ts\n#EXT-X-ENDLIST\n",
+            )
+            hanging("/$name/$bitrate.ts")
+            "#EXT-X-STREAM-INF:BANDWIDTH=$bitrate,CODECS=\"avc1.64001f\"\n/$name/$bitrate.m3u8"
+        }
+        return text("/$name.m3u8", "#EXTM3U\n$variants\n")
+    }
+
     private fun route(path: String, response: () -> MockResponse): String {
         routes[path] = response
         return url(path)

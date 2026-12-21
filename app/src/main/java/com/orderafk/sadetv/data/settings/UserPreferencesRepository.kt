@@ -75,6 +75,17 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         set(Keys.TV_QUALITY, quality.name)
     }
 
+    /** Restores every setting. Favorites and the last channel are personal data and stay. */
+    suspend fun resetSettings() {
+        dataStore.edit { prefs ->
+            val favorites = prefs[Keys.FAVORITES]
+            val lastChannel = prefs[Keys.LAST_CHANNEL]
+            prefs.clear()
+            favorites?.let { prefs[Keys.FAVORITES] = it }
+            lastChannel?.let { prefs[Keys.LAST_CHANNEL] = it }
+        }
+    }
+
     private suspend fun <T> set(key: Preferences.Key<T>, value: T) {
         dataStore.edit { it[key] = value }
     }

@@ -1,72 +1,65 @@
 package com.orderafk.sadetv
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.orderafk.sadetv.data.settings.ThemeMode
-import com.orderafk.sadetv.player.PlaybackState
-import com.orderafk.sadetv.player.PlayerHost
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.orderafk.sadetv.player.PlaybackMode
+import com.orderafk.sadetv.ui.MainViewModel
+import com.orderafk.sadetv.ui.isTelevision
 import com.orderafk.sadetv.ui.theme.SadeTvTheme
+import com.orderafk.sadetv.ui.theme.SadeTvTvTheme
+import com.orderafk.sadetv.ui.theme.isDark
+import com.orderafk.sadetv.ui.touch.TouchApp
+import com.orderafk.sadetv.ui.tv.TvApp
 
-/**
- * Single activity hosting both the Touch and TV UIs. Until those arrive in
- * Phase 4 it plays the first default favorite, which connects the data and
- * playback layers end to end.
- */
+/** Single activity; routes to the Touch or TV UI. */
 class MainActivity : ComponentActivity() {
+    private val app get() = application as SadeTvApplication
+
+    private val viewModel: MainViewModel by viewModels {
+        viewModelFactory {
+            initializer {
+                MainViewModel(
+                    channelRepository = app.data.channels,
+                    externalPlaylist = app.data.externalPlaylist,
+                    epgRepository = app.data.epg,
+                    preferences = app.data.userPreferences,
+                    controller = app.playerController,
+                    isTelevision = app.isTelevision(),
+                    externalCategoryName = app.getString(R.string.category_external),
+                )
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            SadeTvTheme(themeMode = ThemeMode.SYSTEM) {
-                PlaybackScreen(application as SadeTvApplication)
+            // A blank window for the few milliseconds until the settings are read.
+            val state = viewModel.app.collectAsStateWithLifecycle().value ?: return@setContent
+            val isDark = state.themeMode.isDark()
+
+            // The status bar icons must follow the chosen theme, not the system's.
+            LaunchedEffect(isDark) {
+                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { isDark }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
             }
-        }
-    }
-}
 
-@Composable
-private fun PlaybackScreen(app: SadeTvApplication) {
-    val controller = app.playerController
-    val state by controller.state.collectAsStateWithLifecycle()
-
-    LaunchedEffect(app) {
-        if (controller.state.value != PlaybackState.Idle) return@LaunchedEffect
-        val channels = app.data.channels.loadLocal().config.channels
-        controller.play(channels.firstOrNull { it.isDefaultFavorite } ?: channels.first(), channels)
-    }
-
-    Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        PlayerHost(controller, Modifier.fillMaxSize())
-        val message = if (state == PlaybackState.Idle) R.string.loading else state.message
-        if (message != null) {
-            Text(
-                text = stringResource(message),
-                modifier = Modifier.padding(32.dp),
-                style = MaterialTheme.typography.headlineSmall,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-            )
+            when (state.mode) {
+                PlaybackMode.TOUCH -> SadeTvTheme(state.themeMode) {
+                    TouchApp(viewModel, app.playerController, isDark)
+                }
+                PlaybackMode.TV -> SadeTvTvTheme(state.themeMode) { TvApp(viewModel) }
+            }
         }
     }
 }

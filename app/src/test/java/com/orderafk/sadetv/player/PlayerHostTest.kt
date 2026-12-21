@@ -51,7 +51,7 @@ class PlayerHostTest {
         OkHttpClient(),
         MutableStateFlow(Connectivity.ONLINE),
         scope,
-        testRenderers(RuntimeEnvironment.getApplication()),
+        TestRenderers(RuntimeEnvironment.getApplication()),
     )
 
     /** Changing it recomposes the host. */

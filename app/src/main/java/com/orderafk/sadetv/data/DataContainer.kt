@@ -5,11 +5,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
-import com.orderafk.sadetv.R
-import com.orderafk.sadetv.data.channels.Channel
-import com.orderafk.sadetv.data.channels.ChannelConfig
 import com.orderafk.sadetv.data.channels.ChannelRepository
-import com.orderafk.sadetv.data.channels.withExternalChannels
 import com.orderafk.sadetv.data.epg.EpgDatabase
 import com.orderafk.sadetv.data.epg.EpgRepository
 import com.orderafk.sadetv.data.m3u.ExternalPlaylistRepository
@@ -64,10 +60,6 @@ class DataContainer(context: Context) {
             cacheDirectory = appContext.cacheDir,
         )
     }
-
-    /** Built-in channels plus [external] ones under the separate "Harici" category. */
-    fun mergeExternal(config: ChannelConfig, external: List<Channel>): ChannelConfig =
-        config.withExternalChannels(external, appContext.getString(R.string.category_external))
 
     companion object {
         const val BUNDLED_CHANNELS_ASSET = "default_channels.json"

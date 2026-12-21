@@ -55,9 +55,27 @@ class EpgRepositoryTest {
             program("a", 25, 26, "Tomorrow"), program("b", 0, 1, "Inactive"))
         assertEquals(EpgRefreshResult.REFRESHED, refresh())
         assertEquals(listOf("Now", "Next", "Later"), titles())
-        assertEquals(listOf("Now", "Next"), repository.observeNowAndNext("a").first().map { it.title })
-        assertEquals(listOf("Now"), repository.observeOnAir().first().map { it.title })
+        assertEquals(mapOf("a" to NowAndNext("Now", "Next")), repository.observeNowAndNext(now).first())
         assertEquals("temp file removed", 0, folder.root.listFiles()!!.size)
+    }
+
+    @Test
+    fun nowAndNext_handlesGapsAndChannelsIndependently() = runBlocking {
+        enqueue(
+            program("a", 0, 1, "A now"), program("a", 1, 2, "A next"),
+            program("b", 1, 2, "B next"), program("b", 2, 3, "B later"),
+            program("c", 0, 5, "C now"),
+        )
+        refresh(setOf("a", "b", "c"))
+        assertEquals(
+            mapOf(
+                "a" to NowAndNext("A now", "A next"),
+                "b" to NowAndNext(null, "B next"),
+                "c" to NowAndNext("C now", null),
+            ),
+            repository.observeNowAndNext(now).first(),
+        )
+        assertEquals("A next", repository.observeNowAndNext(now + HOUR).first()["a"]?.now)
     }
 
     @Test

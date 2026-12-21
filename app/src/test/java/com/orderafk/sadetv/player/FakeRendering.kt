@@ -4,12 +4,18 @@ import android.content.Context
 import android.media.MediaCodecInfo.CodecCapabilities
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaFormat
+import android.os.Handler
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.metadata.MetadataOutput
+import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.test.utils.FakeRenderer
 import org.junit.rules.ExternalResource
 import org.robolectric.shadows.MediaCodecInfoBuilder
@@ -21,11 +27,24 @@ import org.robolectric.shadows.ShadowMediaCodecList
  * sound, and without one the playback position would never move.
  */
 @OptIn(UnstableApi::class)
-internal fun testRenderers(context: Context) = RenderersFactory { handler, video, audio, text, metadata ->
-    DefaultRenderersFactory(context).createRenderers(handler, video, audio, text, metadata)
-        .filter { it.trackType != C.TRACK_TYPE_AUDIO }
-        .plus(FakeRenderer(C.TRACK_TYPE_AUDIO))
-        .toTypedArray()
+internal class TestRenderers(private val context: Context) : RenderersFactory {
+    /** Lets a test report what a real video decoder would. */
+    var videoEvents: VideoRendererEventListener? = null
+        private set
+
+    override fun createRenderers(
+        handler: Handler,
+        video: VideoRendererEventListener,
+        audio: AudioRendererEventListener,
+        text: TextOutput,
+        metadata: MetadataOutput,
+    ): Array<Renderer> {
+        videoEvents = video
+        return DefaultRenderersFactory(context).createRenderers(handler, video, audio, text, metadata)
+            .filter { it.trackType != C.TRACK_TYPE_AUDIO }
+            .plus(FakeRenderer(C.TRACK_TYPE_AUDIO))
+            .toTypedArray()
+    }
 }
 
 /**

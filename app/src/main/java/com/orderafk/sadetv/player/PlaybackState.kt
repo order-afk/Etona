@@ -1,10 +1,12 @@
 package com.orderafk.sadetv.player
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 import com.orderafk.sadetv.R
 import com.orderafk.sadetv.data.channels.Channel
 
 /** What the UI shows. Carries no HTTP or ExoPlayer codes by design (SPEC §5). */
+@Immutable
 sealed interface PlaybackState {
     val channel: Channel?
 

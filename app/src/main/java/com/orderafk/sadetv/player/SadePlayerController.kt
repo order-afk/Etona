@@ -7,6 +7,7 @@ import androidx.annotation.MainThread
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -249,7 +250,10 @@ class SadePlayerController internal constructor(
         val current = channel ?: return
         val actions = buildList {
             add(PlaybackAction.RETRY)
-            if (playlist.any { it.id != current.id }) add(PlaybackAction.NEXT_CHANNEL)
+            // Without a connection the next channel would not work either.
+            if (reason != FailureReason.OFFLINE && playlist.any { it.id != current.id }) {
+                add(PlaybackAction.NEXT_CHANNEL)
+            }
         }
         _state.value = PlaybackState.Failed(current, reason, actions)
     }
@@ -275,10 +279,9 @@ class SadePlayerController internal constructor(
                 error != null -> onStreamFailed(error)
                 // A live channel never ends by itself.
                 player.playbackState == Player.STATE_ENDED -> onStreamFailed()
-                // Real size of a stream that did not declare one. Checked on the event only:
-                // the property still holds the previous stream's size right after a switch.
-                events.contains(Player.EVENT_VIDEO_SIZE_CHANGED) &&
-                    !mode.allows(player.videoSize.width, player.videoSize.height) -> onStreamFailed()
+                // Checked on the event only: right after a switch the property still holds
+                // the previous stream's size.
+                events.contains(Player.EVENT_VIDEO_SIZE_CHANGED) && !checkVideoSize() -> onStreamFailed()
                 !checkTracks(player.currentTracks) -> onStreamFailed()
                 !player.playWhenReady -> {
                     // Only a permanent audio focus loss clears this flag.
@@ -309,9 +312,10 @@ class SadePlayerController internal constructor(
     }
 
     /**
-     * Returns false if the stream's video cannot be shown within the hard
-     * cap; playing only its sound would look broken. If the video fits the cap
-     * but not the chosen quality, the choice is relaxed for this stream.
+     * Returns false if the stream has video but none that may be played;
+     * sound without picture would look broken. Streams that merely miss the
+     * chosen quality play their smallest track within the cap. If there is no
+     * such track either, the mode decides whether the smallest one may exceed it.
      */
     private fun checkTracks(tracks: Tracks): Boolean {
         val video = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
@@ -319,17 +323,38 @@ class SadePlayerController internal constructor(
         if (relaxedTracks === tracks) return true // New selection is still on its way.
         if (relaxedTracks != null) return false
 
-        val lowest = video
-            .flatMap { group ->
-                (0 until group.length)
-                    .filter { group.isTrackSupported(it, /* allowExceedsCapabilities = */ true) }
-                    .map(group::getTrackFormat)
-            }
-            .filter { mode.allows(it.width, it.height) }
-            .minOfOrNull { it.height } ?: return false
+        val playable = video.supportedFormats()
+        val withinCap = playable.filter { mode.allows(it.width, it.height) }
+        val candidates = withinCap.ifEmpty { if (mode.playsOversizedAsLastResort) playable else emptyList() }
+        val smallest = candidates.minByOrNull { it.height } ?: return false
         relaxedTracks = tracks
-        trackSelector?.allowUpTo(mode, lowest)
+        trackSelector?.allowUpTo(maxOf(smallest.width, mode.maxWidth), smallest.height)
         return true
+    }
+
+    /**
+     * Handles the decoded size of streams that declare no resolution. A
+     * multi-quality stream steps down by bitrate until it fits the cap.
+     * Returns false if the picture is too large for the mode.
+     */
+    private fun checkVideoSize(): Boolean {
+        val player = _player.value ?: return true
+        if (mode.allows(player.videoSize.width, player.videoSize.height)) return true
+        val current = player.videoFormat?.bitrate ?: Format.NO_VALUE
+        val lower = player.currentTracks.groups
+            .filter { it.type == C.TRACK_TYPE_VIDEO }
+            .supportedFormats()
+            .filter { it.height == Format.NO_VALUE && it.bitrate in 1 until current }
+            .maxOfOrNull { it.bitrate }
+        if (lower == null) return mode.playsOversizedAsLastResort
+        trackSelector?.capBitrate(lower)
+        return true
+    }
+
+    private fun List<Tracks.Group>.supportedFormats(): List<Format> = flatMap { group ->
+        (0 until group.length)
+            .filter { group.isTrackSupported(it, /* allowExceedsCapabilities = */ true) }
+            .map(group::getTrackFormat)
     }
 
     // -------------------------------------------------------------- Timers

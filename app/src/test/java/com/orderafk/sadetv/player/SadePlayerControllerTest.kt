@@ -5,7 +5,10 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DecoderCounters
 import com.orderafk.sadetv.data.channels.Channel
 import com.orderafk.sadetv.data.channels.StreamSource
 import com.orderafk.sadetv.data.settings.VideoQuality
@@ -46,6 +49,7 @@ class SadePlayerControllerTest {
     @get:Rule val videoDecoder = VideoDecoderRule()
 
     private val server = HlsTestServer()
+    private val renderers = TestRenderers(RuntimeEnvironment.getApplication())
     private val connectivity = MutableStateFlow(Connectivity.ONLINE)
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
     private val states = mutableListOf<PlaybackState>()
@@ -56,7 +60,7 @@ class SadePlayerControllerTest {
     fun setUp() {
         controller = SadePlayerController(
             RuntimeEnvironment.getApplication(), OkHttpClient(), connectivity, scope,
-            testRenderers(RuntimeEnvironment.getApplication()),
+            renderers,
         )
         scope.launch {
             controller.state.collect {
@@ -265,15 +269,44 @@ class SadePlayerControllerTest {
     }
 
     @Test
+    fun touchMode_playsSingleOversizedRungAsLastResort() {
+        controller.play(channel(server.video("big", 1080), server.audio("backup")))
+        assertEquals(setOf(1080), awaitSelectedHeights())
+        assertFalse("not treated as a failure", server.paths().contains("/backup.m3u8"))
+
+        // The exception ends with that stream: the next one is capped again.
+        controller.play(channel(server.video("multi", 720, 1080), id = "multi"))
+        pumpUntil("720p") { selectedHeights() == setOf(720) }
+    }
+
+    @Test
+    fun touchMode_picksTheSmallestOfSeveralOversizedRungs() {
+        controller.configure(PlaybackMode.TOUCH, VideoQuality.P480)
+        controller.play(channel(server.video("big", 2160, 1080, 1440)))
+        assertEquals(setOf(1080), awaitSelectedHeights())
+    }
+
+    @Test
+    fun undeclaredResolution_stepsDownOnlyIfThereIsALowerRung() {
+        controller.play(channel(server.undeclaredVideo("v", 1_000_000, 5_000_000), server.audio("backup")))
+        pumpUntil("both rungs") { selectedBitrates() == setOf(1_000_000, 5_000_000) }
+        reportDecodedSize(bitrate = 5_000_000, width = 1920, height = 1080)
+        pumpUntil("lower rung") { selectedBitrates() == setOf(1_000_000) }
+        // Even the lowest rung is 1080p: play it rather than fail.
+        reportDecodedSize(bitrate = 1_000_000, width = 1920, height = 1088)
+        pump(1_000)
+        assertEquals(setOf(1_000_000), selectedBitrates())
+        assertFalse(server.paths().contains("/backup.m3u8"))
+    }
+
+    @Test
     @Config(qualifiers = TV_SCREEN)
-    fun streamWithOnlyOversizedVideo_isSkipped() {
+    fun tvMode_skipsStreamsThatExceedItsCap() {
+        controller.configure(PlaybackMode.TV, VideoQuality.AUTO)
         val startedAt = SystemClock.elapsedRealtime()
-        controller.play(channel(server.video("big", 1080), server.audio("ok")))
+        controller.play(channel(server.video("uhd", 2160), server.audio("ok")))
         awaitPlaying()
         assertTrue("skipped at once, not by timeout", elapsedSince(startedAt) < 8_000)
-
-        controller.configure(PlaybackMode.TV, VideoQuality.AUTO)
-        assertEquals("allowed on TV", setOf(1080), awaitSelectedHeights())
     }
 
     @Test
@@ -429,6 +462,21 @@ class SadePlayerControllerTest {
             (0 until group.length).filter(group::isTrackSelected).map { group.getTrackFormat(it).height }
         }
         .toSet()
+
+    private fun selectedBitrates(): Set<Int> = controller.player.value?.currentTracks?.groups.orEmpty()
+        .filter { it.type == C.TRACK_TYPE_VIDEO }
+        .flatMap { group ->
+            (0 until group.length).filter(group::isTrackSelected).map { group.getTrackFormat(it).bitrate }
+        }
+        .toSet()
+
+    /** Plays the part of the video decoder, which does not run under Robolectric. */
+    private fun reportDecodedSize(bitrate: Int, width: Int, height: Int) {
+        val events = renderers.videoEvents!!
+        events.onVideoEnabled(DecoderCounters())
+        events.onVideoInputFormatChanged(Format.Builder().setAverageBitrate(bitrate).build(), null)
+        events.onVideoSizeChanged(VideoSize(width, height))
+    }
 
     private fun awaitSelectedHeights(): Set<Int> {
         pumpUntil("video selected") { selectedHeights().isNotEmpty() }

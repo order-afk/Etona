@@ -19,7 +19,7 @@ object ChannelConfigParser {
 
         // Ids are used as list keys and favorite keys, so they must be unique.
         val categories = raw.categories
-            .filter { it.id.isNotBlank() && it.id != EXTERNAL_CATEGORY_ID }
+            .filter { it.id.isNotBlank() && it.id !in RESERVED_CATEGORY_IDS }
             .distinctBy { it.id }
             .sortedBy { it.order }
         val categoryIds = categories.mapTo(HashSet()) { it.id }

@@ -16,9 +16,11 @@ enum class PlaybackMode(
     val targetBufferBytes: Int,
     /** The only qualities the UI may offer; nothing above the cap is listed. */
     val qualityOptions: List<VideoQuality>,
+    /** Whether a stream with nothing at or below the cap may still play its smallest track. */
+    val playsOversizedAsLastResort: Boolean,
 ) {
-    TOUCH(1280, 720, 24 * 1024 * 1024, VideoQuality.TOUCH_OPTIONS),
-    TV(1920, 1080, 40 * 1024 * 1024, VideoQuality.TV_OPTIONS),
+    TOUCH(1280, 720, 24 * 1024 * 1024, VideoQuality.TOUCH_OPTIONS, playsOversizedAsLastResort = true),
+    TV(1920, 1080, 40 * 1024 * 1024, VideoQuality.TV_OPTIONS, playsOversizedAsLastResort = false),
     ;
 
     /** Unknown dimensions (<= 0) are allowed until the real size is known. */
@@ -58,14 +60,16 @@ internal fun PlaybackMode.createLoadControl(): DefaultLoadControl = DefaultLoadC
     .build()
 
 /**
- * Applies the hard cap and the chosen quality. Tracks above the cap are never
- * selected, not even when the stream offers nothing else.
+ * Applies the cap and the chosen quality. Tracks above the cap are not
+ * selected; [SadePlayerController] relaxes this for a stream that offers
+ * nothing else.
  */
 @OptIn(UnstableApi::class)
 internal fun DefaultTrackSelector.applyQuality(mode: PlaybackMode, quality: VideoQuality) {
     val height = quality.maxHeight
     parameters = buildUponParameters()
         .setMaxVideoSize(mode.maxWidth, minOf(height ?: mode.maxHeight, mode.maxHeight))
+        .setMaxVideoBitrate(Int.MAX_VALUE)
         // A manual choice pins that rung; it is a preference, so lower tracks still play.
         .setMinVideoSize(0, height ?: 0)
         .setExceedVideoConstraintsIfNecessary(false)
@@ -80,14 +84,17 @@ internal fun DefaultTrackSelector.applyQuality(mode: PlaybackMode, quality: Vide
         .build()
 }
 
-/**
- * Used when a stream has no track at or below the chosen quality: allows its
- * smallest track instead, which the caller has checked against the hard cap.
- */
+/** Replaces the size limits for the current stream with exactly [width] x [height]. */
 @OptIn(UnstableApi::class)
-internal fun DefaultTrackSelector.allowUpTo(mode: PlaybackMode, height: Int) {
+internal fun DefaultTrackSelector.allowUpTo(width: Int, height: Int) {
     parameters = buildUponParameters()
-        .setMaxVideoSize(mode.maxWidth, minOf(height, mode.maxHeight))
+        .setMaxVideoSize(width, height)
         .setMinVideoSize(0, 0)
         .build()
+}
+
+/** Limits the current stream by bitrate, for playlists that declare no resolutions. */
+@OptIn(UnstableApi::class)
+internal fun DefaultTrackSelector.capBitrate(bitrate: Int) {
+    parameters = buildUponParameters().setMaxVideoBitrate(bitrate).build()
 }

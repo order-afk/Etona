@@ -60,12 +60,13 @@ class ChannelConfigParserTest {
     @Test
     fun duplicatesAndOrphansAreDropped_andOrderIsApplied() {
         val config = ChannelConfigParser.parse(
-            """{"categories":[{"id":"c","name":"C"},{"id":"harici","name":"Reserved"}],"channels":[
+            """{"categories":[{"id":"c","name":"C"},{"id":"harici","name":"Reserved"},{"id":"favoriler","name":"Reserved"}],"channels":[
               {"id":"b","name":"B","categoryId":"c","order":2},
               {"id":"a","name":"A","categoryId":"c","order":1},
               {"id":"a","name":"A again","categoryId":"c","order":3},
               {"id":"o","name":"Orphan","categoryId":"nope"},
-              {"id":"h","name":"Reserved","categoryId":"harici"}]}""",
+              {"id":"h","name":"Reserved","categoryId":"harici"},
+              {"id":"f","name":"Reserved","categoryId":"favoriler"}]}""",
         )
         assertEquals(listOf("A", "B"), config.channels.map { it.name })
         assertEquals(listOf("c"), config.categories.map { it.id })
