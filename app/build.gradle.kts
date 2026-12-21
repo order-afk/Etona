@@ -62,6 +62,11 @@ android {
         }
     }
 
+    testOptions {
+        // Lets Robolectric tests read the real merged assets and resources.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     lint {
         // Single-locale (Turkish) app; library-provided English defaults are expected.
         // SDK 35 and the dependency versions are pinned on purpose by SPEC.md
@@ -124,4 +129,8 @@ dependencies {
     implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.okhttp.tls)
 }

@@ -5,9 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.tv.material3.MaterialTheme as TvMaterialTheme
-
-/** User-selectable theme (Settings → Tema). */
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+import com.orderafk.sadetv.data.settings.ThemeMode
 
 @Composable
 fun ThemeMode.isDark(): Boolean = when (this) {

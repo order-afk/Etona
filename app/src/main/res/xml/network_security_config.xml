@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IPTV streams, EPG feeds and user-supplied M3U playlists are often plain
+     http:// on arbitrary hosts, so cleartext is allowed by default. The channel
+     config is not: its GitHub host stays HTTPS-only here, and
+     ChannelRepository rejects any non-https channels.json URL. -->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <domain includeSubdomains="true">github.com</domain>
+    </domain-config>
+</network-security-config>

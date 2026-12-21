@@ -3,4 +3,5 @@
 <resources>
     <string name="app_name">Sade TV</string>
     <string name="loading">Yükleniyor, lütfen bekleyin…</string>
+    <string name="category_external">Harici</string>
 </resources>

@@ -13,8 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.orderafk.sadetv.data.settings.ThemeMode
 import com.orderafk.sadetv.ui.theme.SadeTvTheme
-import com.orderafk.sadetv.ui.theme.ThemeMode
 
 /**
  * Single activity hosting both the Touch and TV UIs. Phase 1 only renders a
