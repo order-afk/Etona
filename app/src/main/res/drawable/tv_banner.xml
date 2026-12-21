@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 320x180dp Android TV launcher banner (SPEC §4). Text is drawn as stroked
+     paths so the banner stays a single lightweight vector with no raster assets. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="VectorRaster"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Background: brand blue -->
+    <path
+        android:fillColor="#FF0B3D91"
+        android:pathData="M0,0 H320 V180 H0 Z" />
+    <!-- TV glyph: antenna -->
+    <path
+        android:strokeColor="#FFFFD54F"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M48,38 L64,54 L80,38" />
+    <!-- TV glyph: screen -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32,56 H96 A8,8 0 0 1 104,64 V108 A8,8 0 0 1 96,116 H32 A8,8 0 0 1 24,108 V64 A8,8 0 0 1 32,56 Z" />
+    <!-- TV glyph: play triangle -->
+    <path
+        android:fillColor="#FF0B3D91"
+        android:pathData="M54,70 L80,86 L54,102 Z" />
+    <!-- TV glyph: stand -->
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M46,122 H82 V128 H46 Z" />
+    <!-- Title: SADE TV -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M145,76 C142,70 126,69 126,80 C126,90 144,88 144,99 C144,111 127,111 125,104 M154,110 L165,70 L176,110 M159,96 L171,96 M184,70 L184,110 L192,110 C210,110 210,70 192,70 Z M236,70 L214,70 L214,110 L236,110 M214,90 L230,90 M252,70 L274,70 M263,70 L263,110 M282,70 L293,110 L304,70" />
+    <!-- Amber underline accent -->
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M124,124 H304 V129 H124 Z" />
+</vector>

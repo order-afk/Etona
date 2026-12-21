@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All user-facing text: plain, elderly-friendly Turkish. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">Sade TV</string>
+    <string name="loading">Yükleniyor, lütfen bekleyin…</string>
+    <string name="category_favorites">Favoriler</string>
+    <string name="category_external">Harici</string>
+
+    <!-- Home -->
+    <string name="now_playing">Şu an: %1$s</string>
+    <string name="next_playing">Sonra: %1$s</string>
+    <string name="open_channel">Kanalı aç</string>
+    <string name="is_favorite">Favori kanal</string>
+    <string name="favorites_empty">Henüz favori kanalınız yok.\nBir kanalı açıp “Favori” düğmesine basın.</string>
+    <string name="category_empty">Bu bölümde kanal yok.</string>
+    <string name="use_dark_theme">Koyu görünüme geç</string>
+    <string name="use_light_theme">Açık görünüme geç</string>
+    <string name="settings">Ayarlar</string>
+
+    <!-- Player -->
+    <string name="back">Geri</string>
+    <string name="previous_channel">Önceki</string>
+    <string name="next_channel">Sonraki</string>
+    <string name="channel_list">Kanal Listesi</string>
+    <string name="quality">Kalite</string>
+    <string name="favorite">Favori</string>
+    <string name="add_favorite">Favorilere ekle</string>
+    <string name="remove_favorite">Favorilerden çıkar</string>
+    <string name="toggle_controls">Düğmeleri göster veya gizle</string>
+    <string name="close">Kapat</string>
+
+    <!-- Settings -->
+    <string name="theme">Tema</string>
+    <string name="theme_light">Açık</string>
+    <string name="theme_dark">Koyu</string>
+    <string name="theme_system">Sistem</string>
+    <string name="ui_mode">Arayüz Modu</string>
+    <string name="ui_mode_auto">Otomatik</string>
+    <string name="ui_mode_touch">Tablet ve Telefon</string>
+    <string name="ui_mode_tv">TV Box</string>
+    <string name="ui_mode_hint">Emin değilseniz “Otomatik” seçili kalsın.</string>
+    <string name="channel_source">Kanal Listesi Adresi</string>
+    <string name="channel_source_hint">Bu adresi yalnızca size söylendiyse değiştirin.</string>
+    <string name="channel_source_invalid" tools:ignore="Typos">Adres geçersiz. https:// ile başlamalı.</string>
+    <string name="save">Kaydet</string>
+    <string name="refresh_now">Listeyi Şimdi Yenile</string>
+    <string name="refresh_running">Liste yenileniyor…</string>
+    <string name="refresh_updated">Kanal listesi güncel.</string>
+    <string name="refresh_failed">Liste alınamadı. Kayıtlı liste kullanılıyor.</string>
+    <string name="external_list">Harici Kanal Listesi (M3U)</string>
+    <string name="external_enable">Harici listeyi kullan</string>
+    <string name="external_address">Liste adresi</string>
+    <string name="external_invalid" tools:ignore="Typos">Adres geçersiz. http:// veya https:// ile başlamalı.</string>
+    <string name="external_loading">Harici liste açılıyor…</string>
+    <string name="external_loaded">Harici liste açıldı. Kanal sayısı: %1$d</string>
+    <string name="external_failed">Harici liste açılamadı. Adresi kontrol edin.</string>
+    <string name="external_missing">Önce liste adresini yazıp kaydedin.</string>
+    <string name="reset">Varsayılanlara Sıfırla</string>
+    <string name="reset_question">Tüm ayarlar ilk haline dönsün mü? Favori kanallarınız silinmez.</string>
+    <string name="reset_confirm">Evet, sıfırla</string>
+    <string name="cancel">Vazgeç</string>
+
+    <!-- TV -->
+    <string name="quick_menu">Menü</string>
+    <string name="tv_key_hint" tools:ignore="Typos">OK: Kanal Listesi   •   Sağ ok: Menü</string>
+    <string name="tv_exit_hint">Çıkmak için tekrar Geri tuşuna basın</string>
+    <string name="tv_watching">İzleniyor</string>
+    <string name="tv_edit_address">Adresi Değiştir</string>
+    <string name="tv_no_address" tools:ignore="Typos">Adres yazılmadı</string>
+    <string name="switched_on">Açık</string>
+    <string name="switched_off">Kapalı</string>
+
+    <!-- Playback -->
+    <string name="playback_connecting">Yayın açılıyor, lütfen bekleyin…</string>
+    <string name="playback_retrying" tools:ignore="TypographyEllipsis">Yayın bağlanıyor, yedek kaynak deneniyor...</string>
+    <string name="playback_paused">Yayın duraklatıldı.</string>
+    <string name="playback_all_failed">Bu kanal şu an yanıt vermiyor.</string>
+    <string name="playback_offline">İnternet bağlantısı yok. Wi-Fi bağlantınızı kontrol edin.</string>
+    <string name="action_retry">Tekrar Dene</string>
+    <string name="action_next_channel">Sonraki Kanal</string>
+    <string name="action_resume">Devam Et</string>
+
+    <!-- Video quality -->
+    <string name="quality_auto_touch">Otomatik (Maks. 720p)</string>
+    <string name="quality_auto_tv">Otomatik (Maks. 1080p)</string>
+    <string name="quality_1080" translatable="false">1080p</string>
+    <string name="quality_720" translatable="false">720p</string>
+    <string name="quality_480" translatable="false">480p</string>
+    <string name="quality_360" translatable="false">360p</string>
+</resources>

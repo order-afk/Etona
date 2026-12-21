@@ -1,0 +1,461 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-21T00:00:00Z",
+  "epgUrl": "",
+  "categories": [
+    {
+      "id": "ulusal",
+      "name": "Ulusal",
+      "order": 1
+    },
+    {
+      "id": "haber",
+      "name": "Haber",
+      "order": 2
+    },
+    {
+      "id": "belgesel",
+      "name": "Belgesel & Yaşam",
+      "order": 3
+    },
+    {
+      "id": "cocuk",
+      "name": "Çocuk",
+      "order": 4
+    }
+  ],
+  "channels": [
+    {
+      "id": "trt1",
+      "name": "TRT 1",
+      "categoryId": "ulusal",
+      "order": 1,
+      "epgId": "TRT1.tr",
+      "isDefaultFavorite": true,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "atv",
+      "name": "ATV",
+      "categoryId": "ulusal",
+      "order": 2,
+      "epgId": "ATV.tr",
+      "isDefaultFavorite": true,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "showtv",
+      "name": "Show TV",
+      "categoryId": "ulusal",
+      "order": 3,
+      "epgId": "ShowTV.tr",
+      "isDefaultFavorite": true,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "kanald",
+      "name": "Kanal D",
+      "categoryId": "ulusal",
+      "order": 4,
+      "epgId": "KanalD.tr",
+      "isDefaultFavorite": true,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "startv",
+      "name": "Star TV",
+      "categoryId": "ulusal",
+      "order": 5,
+      "epgId": "StarTV.tr",
+      "isDefaultFavorite": true,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "now",
+      "name": "NOW",
+      "categoryId": "ulusal",
+      "order": 6,
+      "epgId": "NOW.tr",
+      "isDefaultFavorite": true,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "tv8",
+      "name": "TV8",
+      "categoryId": "ulusal",
+      "order": 7,
+      "epgId": "TV8.tr",
+      "isDefaultFavorite": true,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "kanal7",
+      "name": "Kanal 7",
+      "categoryId": "ulusal",
+      "order": 8,
+      "epgId": "Kanal7.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "360tv",
+      "name": "360 TV",
+      "categoryId": "ulusal",
+      "order": 9,
+      "epgId": "360TV.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "beyaztv",
+      "name": "Beyaz TV",
+      "categoryId": "ulusal",
+      "order": 10,
+      "epgId": "BeyazTV.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "teve2",
+      "name": "Teve2",
+      "categoryId": "ulusal",
+      "order": 11,
+      "epgId": "Teve2.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "ntv",
+      "name": "NTV",
+      "categoryId": "haber",
+      "order": 12,
+      "epgId": "NTV.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "trthaber",
+      "name": "TRT Haber",
+      "categoryId": "haber",
+      "order": 13,
+      "epgId": "TRTHaber.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "cnnturk",
+      "name": "CNN Türk",
+      "categoryId": "haber",
+      "order": 14,
+      "epgId": "CNNTurk.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "haberturk",
+      "name": "Habertürk",
+      "categoryId": "haber",
+      "order": 15,
+      "epgId": "HaberturkTV.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "halktv",
+      "name": "Halk TV",
+      "categoryId": "haber",
+      "order": 16,
+      "epgId": "HalkTV.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "sozcutv",
+      "name": "Sözcü TV",
+      "categoryId": "haber",
+      "order": 17,
+      "epgId": "SozcuTV.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "ahaber",
+      "name": "A Haber",
+      "categoryId": "haber",
+      "order": 18,
+      "epgId": "AHaber.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "tv100",
+      "name": "TV100",
+      "categoryId": "haber",
+      "order": 19,
+      "epgId": "TV100.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "tlc",
+      "name": "TLC",
+      "categoryId": "belgesel",
+      "order": 20,
+      "epgId": "TLC.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "dmax",
+      "name": "DMAX",
+      "categoryId": "belgesel",
+      "order": 21,
+      "epgId": "DMAX.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "trtbelgesel",
+      "name": "TRT Belgesel",
+      "categoryId": "belgesel",
+      "order": 22,
+      "epgId": "TRTBelgesel.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "trt2",
+      "name": "TRT 2",
+      "categoryId": "belgesel",
+      "order": 23,
+      "epgId": "TRT2.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "trtmuzik",
+      "name": "TRT Müzik",
+      "categoryId": "belgesel",
+      "order": 24,
+      "epgId": "TRTMuzik.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "trtcocuk",
+      "name": "TRT Çocuk",
+      "categoryId": "cocuk",
+      "order": 25,
+      "epgId": "TRTCocuk.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "minikacocuk",
+      "name": "Minika Çocuk",
+      "categoryId": "cocuk",
+      "order": 26,
+      "epgId": "MinikaCocuk.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    },
+    {
+      "id": "minikago",
+      "name": "MinikaGO",
+      "categoryId": "cocuk",
+      "order": 27,
+      "epgId": "MinikaGO.tr",
+      "isDefaultFavorite": false,
+      "streams": [
+        {
+          "url": ""
+        },
+        {
+          "url": ""
+        }
+      ]
+    }
+  ]
+}
