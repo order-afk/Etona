@@ -116,7 +116,8 @@ The T8 stays at 720p on purpose. A Full HD phone or a tablet with 3 GB RAM or mo
       after pulling the power plug.
 - [ ] Up / CH+ next and down / CH- previous channel. The bar at the bottom goes away after 4 seconds.
 - [ ] OK and left open the channel list on the current channel; the picture keeps running.
-- [ ] In the list: left goes to the tabs, down goes back to the channels, Geri closes it.
+- [ ] In the list: left goes to the tabs, down goes back to the channels, **Geri closes it at the first
+      press**. The same in the menu and in the settings (did nothing in 1.0.0).
 - [ ] Up from the tabs is "Ara". Type S, O, Z with the remote: Sözcü TV appears, right goes to it, OK plays
       it. The Google keyboard never opens. Geri first empties the text, then returns to the list.
 - [ ] Right opens the menu: Kalite (nothing above 1080p), Görüntü, Favori, Tema, Ayarlar.

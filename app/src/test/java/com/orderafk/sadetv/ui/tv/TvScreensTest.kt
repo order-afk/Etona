@@ -1,5 +1,6 @@
 package com.orderafk.sadetv.ui.tv
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -806,7 +807,11 @@ class TvScreensTest {
 
     private fun press(key: Key) {
         if (key == Key.Back) {
-            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            // The real key, not the dispatcher: Compose sees it first and may use it to move the focus.
+            compose.runOnUiThread {
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+            }
         } else {
             compose.onRoot().performKeyInput { pressKey(key) }
         }
