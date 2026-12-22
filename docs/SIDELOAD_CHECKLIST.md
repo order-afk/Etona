@@ -119,3 +119,4 @@ adb -s DEVICE logcat -d -b main,crash > sadetv-log.txt
 
 Crash lines of a release build are shortened. Keep
 `app/build/outputs/mapping/release/mapping.txt` of every APK you hand out to make them readable.
+For a GitHub release it is in the workflow run, under Artifacts, for 90 days: download it before then.

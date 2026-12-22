@@ -31,7 +31,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      # "basic" is the open source cache. The default one is proprietary and only a
+      # free preview for private repositories.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Run QA gate
         run: ./scripts/qa-gate.sh

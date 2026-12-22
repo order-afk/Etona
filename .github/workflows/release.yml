@@ -106,7 +106,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      # "basic" is the open source cache. The default one is proprietary and only a
+      # free preview for private repositories.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Run QA gate
         run: ./scripts/qa-gate.sh
@@ -148,6 +152,16 @@ jobs:
           apk="$RUNNER_TEMP/dist/SadeTV-$TAG.apk"
           "$BUILD_TOOLS/apksigner" verify --print-certs "$apk"
           ./scripts/qa-gate.sh --skip-build "$apk"
+
+      # Makes the shortened crash lines of this APK readable. Before publishing,
+      # so there is no release without it.
+      - name: Keep the R8 mapping
+        uses: actions/upload-artifact@v7
+        with:
+          name: SadeTV-${{ env.TAG }}-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Publish the GitHub Release
         env:
