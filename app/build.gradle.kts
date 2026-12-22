@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
@@ -29,7 +28,7 @@ val keystore: Map<String, String>? = if (keystoreFile.exists()) {
 android {
     // The code keeps the package of the app's former name; only applicationId is the app's identity.
     namespace = "com.orderafk.sadetv"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "app.etona"
@@ -105,9 +104,8 @@ android {
 
     lint {
         // Single-locale (Turkish) app; library-provided English defaults are expected.
-        // SDK 35 and the dependency versions are pinned on purpose by SPEC.md
-        // (newer AndroidX releases require compileSdk 36+), so "newer version"
-        // nags are noise here.
+        // targetSdk is pinned by SPEC.md and the dependency versions are raised through
+        // Dependabot or by hand, so "newer version" nags are noise here.
         disable += setOf(
             "MissingTranslation",
             "OldTargetApi",
