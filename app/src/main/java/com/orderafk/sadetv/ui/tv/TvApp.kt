@@ -36,7 +36,7 @@ fun TvApp(viewModel: MainViewModel, controller: SadePlayerController, onExit: ()
         home = home,
         themeMode = app?.themeMode ?: ThemeMode.SYSTEM,
         actions = actions,
-        video = { PlayerHost(controller, Modifier.fillMaxSize()) },
+        video = { PlayerHost(controller, Modifier.fillMaxSize(), player.aspectMode) },
         settings = { refocus, onClose ->
             val state by viewModel.settings.collectAsStateWithLifecycle()
             val close by rememberUpdatedState(onClose)

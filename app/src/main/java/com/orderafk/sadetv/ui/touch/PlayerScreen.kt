@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.orderafk.sadetv.R
-import com.orderafk.sadetv.data.settings.VideoQuality
+import com.orderafk.sadetv.data.settings.AspectMode
 import com.orderafk.sadetv.player.PlaybackAction
 import com.orderafk.sadetv.player.PlaybackState
 import com.orderafk.sadetv.ui.AutoHideEffect
@@ -65,10 +66,17 @@ import com.orderafk.sadetv.ui.ChannelUi
 import com.orderafk.sadetv.ui.FullscreenEffect
 import com.orderafk.sadetv.ui.PlayerActions
 import com.orderafk.sadetv.ui.PlayerUiState
+import com.orderafk.sadetv.ui.label
 import com.orderafk.sadetv.ui.theme.SadeTvDimens
+import kotlinx.coroutines.delay
 
 private val OverlayColor = Color(0xD9000000)
-private val WideLayoutMinWidth = 520.dp
+
+/** Where six buttons side by side still have room for "Kanal Listesi". */
+private val WideLayoutMinWidth = 760.dp
+
+/** How long the name of the new picture shape stays on screen. */
+private const val ASPECT_NOTICE_MS = 2_000L
 
 private enum class Panel { CHANNELS, QUALITY }
 
@@ -78,6 +86,8 @@ internal fun PlayerScreen(state: PlayerUiState, actions: PlayerActions, video: @
     var controlsVisible by rememberSaveable { mutableStateOf(true) }
     var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
     var interactions by remember { mutableIntStateOf(0) }
+    var aspectTapped by remember { mutableStateOf(false) }
+    var aspectNotice by remember { mutableStateOf<AspectMode?>(null) }
 
     val playback = state.playback
     // Nothing to watch: keep "Geri" and the channel list in reach.
@@ -85,6 +95,14 @@ internal fun PlayerScreen(state: PlayerUiState, actions: PlayerActions, video: @
 
     FullscreenEffect(keepScreenOn = !pinned && playback != PlaybackState.Idle)
     AutoHideEffect(controlsVisible && !pinned && panel == null, interactions) { controlsVisible = false }
+    LaunchedEffect(state.aspectMode) {
+        // Not for the stored mode, which arrives without anyone asking for it.
+        if (aspectTapped) {
+            aspectNotice = state.aspectMode
+            delay(ASPECT_NOTICE_MS)
+            aspectNotice = null
+        }
+    }
     BackHandler { if (panel != null) panel = null else actions.onExit() }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -102,10 +120,16 @@ internal fun PlayerScreen(state: PlayerUiState, actions: PlayerActions, video: @
             TopOverlay(state.channel, onBack = actions::onExit)
             BottomOverlay(
                 isFavorite = state.channel?.isFavorite == true,
+                aspectMode = state.aspectMode,
                 onPrevious = { interactions++; actions.onPrevious() },
                 onNext = { interactions++; actions.onNext() },
                 onOpenChannels = { interactions++; panel = Panel.CHANNELS },
                 onOpenQuality = { interactions++; panel = Panel.QUALITY },
+                onCycleAspect = {
+                    interactions++
+                    aspectTapped = true
+                    actions.onCycleAspectMode()
+                },
                 onToggleFavorite = {
                     interactions++
                     state.channel?.let { actions.onToggleFavorite(it.id) }
@@ -114,6 +138,7 @@ internal fun PlayerScreen(state: PlayerUiState, actions: PlayerActions, video: @
         }
 
         StatusMessage(playback, actions::onPlaybackAction)
+        aspectNotice?.let { AspectNotice(it) }
 
         when (panel) {
             Panel.CHANNELS -> SidePanel(stringResource(R.string.channel_list), onClose = { panel = null }) {
@@ -193,10 +218,12 @@ private fun OverlayLine(text: String, style: androidx.compose.ui.text.TextStyle)
 @Composable
 private fun BoxScope.BottomOverlay(
     isFavorite: Boolean,
+    aspectMode: AspectMode,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenChannels: () -> Unit,
     onOpenQuality: () -> Unit,
+    onCycleAspect: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
     val previous = @Composable { row: RowScope ->
@@ -204,6 +231,14 @@ private fun BoxScope.BottomOverlay(
     }
     val next = @Composable { row: RowScope ->
         row.ControlButton(R.drawable.ic_next, stringResource(R.string.next_channel), onNext)
+    }
+    val aspect = @Composable { row: RowScope ->
+        row.ControlButton(
+            icon = R.drawable.ic_aspect,
+            label = stringResource(R.string.aspect),
+            onClick = onCycleAspect,
+            description = stringResource(R.string.aspect_current, stringResource(aspectMode.label)),
+        )
     }
     val others = @Composable { row: RowScope ->
         row.ControlButton(R.drawable.ic_list, stringResource(R.string.channel_list), onOpenChannels)
@@ -230,13 +265,15 @@ private fun BoxScope.BottomOverlay(
         if (width >= WideLayoutMinWidth) {
             Row(horizontalArrangement = spacing) {
                 previous(this)
+                aspect(this)
                 others(this)
                 next(this)
             }
         } else {
-            // Five buttons side by side would be too small on a phone.
+            // Six buttons side by side would be too small on a phone or an upright tablet.
             Row(horizontalArrangement = spacing) {
                 previous(this)
+                aspect(this)
                 next(this)
             }
             Row(horizontalArrangement = spacing) { others(this) }
@@ -321,6 +358,28 @@ private fun BoxScope.StatusMessage(playback: PlaybackState, onAction: (PlaybackA
                 }
             }
         }
+    }
+}
+
+/** Names the new picture shape for a moment, because a matching picture looks the same in all of them. */
+@Composable
+private fun BoxScope.AspectNotice(mode: AspectMode) {
+    Surface(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .safeDrawingPadding()
+            .padding(top = 104.dp) // Below the bar with the channel name.
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = CardShape,
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = Color.White,
+        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+    ) {
+        Text(
+            text = stringResource(R.string.aspect_current, stringResource(mode.label)),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+            style = MaterialTheme.typography.titleLarge,
+        )
     }
 }
 

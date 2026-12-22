@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +41,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
@@ -75,6 +78,8 @@ internal fun TvItem(
     container: Color = MaterialTheme.colorScheme.surfaceVariant,
     content: Color = MaterialTheme.colorScheme.onSurface,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(12.dp),
+    minHeight: Dp = SadeTvDimens.MinTouchTarget,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     body: @Composable RowScope.() -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
@@ -103,8 +108,8 @@ internal fun TvItem(
             )
             .semantics { if (selected != null) this.selected = selected }
             .clickable(interactions, null, enabled, role = role, onClick = onClick)
-            .heightIn(min = SadeTvDimens.MinTouchTarget)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .heightIn(min = minHeight)
+            .padding(contentPadding),
         horizontalArrangement = horizontalArrangement,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -181,6 +186,18 @@ internal fun FocusRequester.tryRequestFocus(): Boolean = try {
     requestFocus(FocusDirection.Enter)
 } catch (_: IllegalStateException) {
     false
+}
+
+/** Frames to wait for an item to appear after scrolling to it. */
+private const val FOCUS_ATTEMPTS = 5
+
+/** As [tryRequestFocus], for a target that may only appear with one of the next frames. */
+internal suspend fun FocusRequester.awaitFocus(): Boolean {
+    repeat(FOCUS_ATTEMPTS) {
+        if (tryRequestFocus()) return true
+        withFrameNanos { }
+    }
+    return false
 }
 
 /** The pressed key, or null for key releases. */

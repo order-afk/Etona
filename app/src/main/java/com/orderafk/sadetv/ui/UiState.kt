@@ -2,6 +2,7 @@ package com.orderafk.sadetv.ui
 
 import androidx.compose.runtime.Immutable
 import com.orderafk.sadetv.data.channels.FAVORITES_CATEGORY_ID
+import com.orderafk.sadetv.data.settings.AspectMode
 import com.orderafk.sadetv.data.settings.ThemeMode
 import com.orderafk.sadetv.data.settings.UiMode
 import com.orderafk.sadetv.data.settings.VideoQuality
@@ -20,7 +21,10 @@ data class ChannelUi(
     val now: String?,
     val next: String?,
     val isFavorite: Boolean,
-)
+) {
+    /** Prepared here, off the main thread, so that typing filters thousands of channels at once. */
+    internal val searchKey: String = searchKey(name)
+}
 
 /** [name] is null for the favorites tab, whose label is a string resource. */
 @Immutable
@@ -32,6 +36,8 @@ data class HomeUiState(
     val categories: List<CategoryUi> = emptyList(),
     val selectedCategoryId: String = FAVORITES_CATEGORY_ID,
     val channels: List<ChannelUi> = emptyList(),
+    /** Every channel of every category, for the search. */
+    val allChannels: List<ChannelUi> = emptyList(),
 )
 
 @Immutable
@@ -43,6 +49,7 @@ data class PlayerUiState(
     val playlist: List<ChannelUi> = emptyList(),
     val mode: PlaybackMode = PlaybackMode.TOUCH,
     val quality: VideoQuality = VideoQuality.AUTO,
+    val aspectMode: AspectMode = AspectMode.FIT,
 )
 
 enum class RefreshStatus { NONE, RUNNING, UPDATED, FAILED }

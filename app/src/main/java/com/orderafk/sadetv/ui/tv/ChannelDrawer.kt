@@ -24,9 +24,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -59,11 +59,8 @@ private val EdgePadding = 16.dp
 private const val LIST_TIMEOUT_MS = 1_000L
 
 /**
- * Channel list over the running picture. Opens on the channel that is playing.
- *
- * Focus moves: up from the first row or left from any row goes to the selected
- * tab, down from the tabs goes to the row that was focused last. Moving along
- * the tabs switches the list at once.
+ * Channel list over the running picture, or the search in its place. Choosing a
+ * channel in either is left to the caller, who closes both.
  */
 @Composable
 internal fun ChannelDrawer(
@@ -74,10 +71,59 @@ internal fun ChannelDrawer(
     onSelectChannel: (String) -> Unit,
     onClose: () -> Unit,
 ) {
+    var searching by rememberSaveable { mutableStateOf(false) }
+    // The way back from the search leads to the button that opened it.
+    var startOnSearch by remember { mutableStateOf(false) }
+    if (searching) {
+        TvSearchPanel(
+            channels = state.allChannels,
+            currentId = currentId,
+            refocus = refocus,
+            onSelectChannel = onSelectChannel,
+            onClose = {
+                startOnSearch = true
+                searching = false
+            },
+        )
+    } else {
+        ChannelBrowser(
+            state = state,
+            currentId = currentId,
+            refocus = refocus,
+            startOnSearch = startOnSearch,
+            onOpenSearch = { searching = true },
+            onSelectCategory = onSelectCategory,
+            onSelectChannel = onSelectChannel,
+            onClose = onClose,
+        )
+    }
+}
+
+/**
+ * Opens on the channel that is playing. Focus moves: up from the first row or
+ * left from any row goes to the selected tab, down from the tabs goes to the
+ * row that was focused last, up from the tabs goes to the search. Moving along
+ * the tabs switches the list at once.
+ */
+@Composable
+private fun ChannelBrowser(
+    state: HomeUiState,
+    currentId: String?,
+    refocus: Int,
+    startOnSearch: Boolean,
+    onOpenSearch: () -> Unit,
+    onSelectCategory: (String) -> Unit,
+    onSelectChannel: (String) -> Unit,
+    onClose: () -> Unit,
+) {
     val latest by rememberUpdatedState(state)
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val searchFocus = remember { FocusRequester() }
     val tabFocus = remember { FocusRequester() }
+    val refocusAtStart = remember { refocus }
+    // The search button had the focus last, so it is the one to get it back.
+    var atSearch by remember { mutableStateOf(startOnSearch) }
     val rowFocus = remember { FocusRequester() }
     // The row that takes the focus next. It carries rowFocus.
     var targetId by remember { mutableStateOf(currentId) }
@@ -89,25 +135,22 @@ internal fun ChannelDrawer(
         if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) {
             list.scrollToItem((index - 1).coerceAtLeast(0))
         }
-        repeat(FOCUS_ATTEMPTS) {
-            if (rowFocus.tryRequestFocus()) return true
-            withFrameNanos { }
-        }
-        return false
+        return rowFocus.awaitFocus()
     }
 
     suspend fun takeFocus() {
+        if (atSearch && searchFocus.awaitFocus()) return
         if (!focusTargetRow()) tabFocus.tryRequestFocus()
     }
 
     LaunchedEffect(Unit) {
         // The tab may just have been switched to the one with the playing channel.
-        withTimeoutOrNull(LIST_TIMEOUT_MS) {
+        if (!atSearch) withTimeoutOrNull(LIST_TIMEOUT_MS) {
             snapshotFlow { latest.channels }.first { channels -> channels.any { it.id == currentId } }
         }
         takeFocus()
     }
-    LaunchedEffect(refocus) { if (refocus > 0) takeFocus() }
+    LaunchedEffect(refocus) { if (refocus != refocusAtStart) takeFocus() }
     LaunchedEffect(state.selectedCategoryId) {
         // A new tab starts at the playing channel if it has it, otherwise at the top.
         if (latest.channels.none { it.id == targetId }) targetId = currentId
@@ -124,11 +167,29 @@ internal fun ChannelDrawer(
                     .blockTaps()
                     .padding(top = 20.dp),
             ) {
+                TvItem(
+                    onClick = onOpenSearch,
+                    modifier = Modifier
+                        .padding(horizontal = EdgePadding)
+                        .fillMaxWidth()
+                        .focusRequester(searchFocus)
+                        .onFocusChanged { if (it.isFocused) atSearch = true }
+                        .onKeyEvent { event ->
+                            // The nearest tab would be the wrong one, and focusing it would select it.
+                            (event.pressedKey == Key.DirectionDown).also {
+                                if (it) atSearch = !tabFocus.tryRequestFocus()
+                            }
+                        },
+                ) {
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(28.dp))
+                    Text(stringResource(R.string.search), style = MaterialTheme.typography.titleMedium)
+                }
                 CategoryTabs(
                     categories = state.categories,
                     selectedId = state.selectedCategoryId,
                     selectedFocus = tabFocus,
                     onSelect = onSelectCategory,
+                    onUp = { searchFocus.tryRequestFocus() },
                     onDown = { scope.launch { focusTargetRow() } },
                 )
                 if (state.channels.isEmpty()) {
@@ -154,7 +215,12 @@ internal fun ChannelDrawer(
                                 isPlaying = channel.id == currentId,
                                 modifier = Modifier
                                     .then(if (channel.id == targetId) Modifier.focusRequester(rowFocus) else Modifier)
-                                    .onFocusChanged { if (it.isFocused) targetId = channel.id }
+                                    .onFocusChanged {
+                                        if (it.isFocused) {
+                                            targetId = channel.id
+                                            atSearch = false
+                                        }
+                                    }
                                     .onKeyEvent { event ->
                                         val key = event.pressedKey
                                         val toTabs = key == Key.DirectionLeft ||
@@ -180,13 +246,19 @@ private fun CategoryTabs(
     selectedId: String,
     selectedFocus: FocusRequester,
     onSelect: (String) -> Unit,
+    onUp: () -> Unit,
     onDown: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .onKeyEvent { event ->
-                (event.pressedKey == Key.DirectionDown).also { if (it) onDown() }
+                when (event.pressedKey) {
+                    Key.DirectionUp -> onUp()
+                    Key.DirectionDown -> onDown()
+                    else -> return@onKeyEvent false
+                }
+                true
             }
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = EdgePadding, vertical = 8.dp),
@@ -213,7 +285,13 @@ private fun CategoryTabs(
 }
 
 @Composable
-private fun ChannelRow(channel: ChannelUi, isPlaying: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun ChannelRow(
+    channel: ChannelUi,
+    isPlaying: Boolean,
+    modifier: Modifier,
+    showNext: Boolean = true,
+    onClick: () -> Unit,
+) {
     TvItem(onClick = onClick, modifier = modifier.fillMaxWidth(), selected = isPlaying) {
         ChannelLogo(
             name = channel.name,
@@ -227,7 +305,7 @@ private fun ChannelRow(channel: ChannelUi, isPlaying: Boolean, modifier: Modifie
             channel.now?.let {
                 TvLine(stringResource(R.string.now_playing, it), MaterialTheme.typography.bodySmall)
             }
-            channel.next?.let {
+            if (showNext) channel.next?.let {
                 TvLine(stringResource(R.string.next_playing, it), MaterialTheme.typography.bodySmall)
             }
         }
@@ -243,6 +321,3 @@ private fun ChannelRow(channel: ChannelUi, isPlaying: Boolean, modifier: Modifie
         }
     }
 }
-
-/** Frames to wait for a row to appear after scrolling to it. */
-private const val FOCUS_ATTEMPTS = 5

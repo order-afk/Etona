@@ -4,10 +4,11 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.orderafk.sadetv.R
+import com.orderafk.sadetv.data.settings.AspectMode
 import com.orderafk.sadetv.data.settings.ThemeMode
 import com.orderafk.sadetv.data.settings.UiMode
 
-// Labels shared by the Touch and TV settings, so both always offer the same.
+// Labels shared by the Touch and TV UIs, so both always offer the same.
 
 internal val THEME_OPTIONS = listOf(
     ThemeMode.LIGHT to R.string.theme_light,
@@ -20,6 +21,14 @@ internal val UI_MODE_OPTIONS = listOf(
     UiMode.TOUCH to R.string.ui_mode_touch,
     UiMode.TV to R.string.ui_mode_tv,
 )
+
+@get:StringRes
+internal val AspectMode.label: Int
+    get() = when (this) {
+        AspectMode.FIT -> R.string.aspect_fit
+        AspectMode.ZOOM -> R.string.aspect_zoom
+        AspectMode.FILL -> R.string.aspect_fill
+    }
 
 @StringRes
 internal fun RefreshStatus.message(): Int? = when (this) {

@@ -13,7 +13,7 @@
 ## 2. Tech Stack & Architecture
 - **UI:** Kotlin, Jetpack Compose (Material 3) + Compose for TV (`androidx.tv:tv-material`).
 - **Player:** AndroidX Media3 (`media3-exoplayer`, `media3-exoplayer-hls`, `media3-datasource-okhttp`, `media3-ui`). No WebView or external browser.
-- **Data:** OkHttp, Kotlinx Serialization, Room (EPG cache), DataStore Preferences (settings, favorites, last watched channel), Coil 3 (channel logos).
+- **Data:** OkHttp, Kotlinx Serialization, Room (EPG cache), DataStore Preferences (settings, favorites, last watched channel, picture shape), Coil 3 (channel logos).
 - **Structure:** Single-module clean MVVM + `StateFlow`: `data/`, `player/`, `ui/touch/`, `ui/tv/`, `ui/theme/`.
 
 ## 3. 2 GB RAM Performance Rules (Mandatory on All Devices)
@@ -36,7 +36,8 @@
 - Launches directly to channel grid (`Favoriler` or category tabs: `Ulusal`, `Haber`, `Belgesel & Yaşam`, `Çocuk`, optional `Harici`).
 - Responsive grid: 2 columns (phone), 3 portrait / 4 landscape (tablet).
 - Cards: min `56dp` touch target, clear logo, `18sp` bold channel name, 1-line `Şu an: <title>` EPG text.
-- Fullscreen player (`FLAG_KEEP_SCREEN_ON`, immersive mode): single tap toggles large 4-second auto-hide controls (`Önceki`, `Sonraki`, `Kanal Listesi`, `Kalite`, `Favori`, `Geri`).
+- Fullscreen player (`FLAG_KEEP_SCREEN_ON`, immersive mode): single tap toggles large 4-second auto-hide controls (`Önceki`, `Sonraki`, `Görüntü`, `Kanal Listesi`, `Kalite`, `Favori`, `Geri`).
+- Channel search: icon in the home top bar toggles a large search field with a one-tap clear button. Filters all channels live (§4.3); clearing or closing it restores the category tab.
 
 ### 4.2 TV UI (`ui/tv` — Next Start Pro / G10 Remote)
 - **Startup:** Launches directly into **last watched channel fullscreen** (falls back to first default favorite on first run).
@@ -44,9 +45,14 @@
   - `DPAD_UP` / `CHANNEL_UP`: Next channel + 4s bottom info bar (channel, current/next EPG).
   - `DPAD_DOWN` / `CHANNEL_DOWN`: Previous channel + 4s bottom info bar.
   - `DPAD_CENTER` / `ENTER` / `DPAD_LEFT`: Open translucent left **Channel Drawer** (video keeps playing).
-  - `DPAD_RIGHT`: Open right **Quick Menu** (`Kalite`, `Favori`, `Tema`, `Ayarlar`).
+  - `DPAD_RIGHT`: Open right **Quick Menu** (`Kalite`, `Görüntü`, `Favori`, `Tema`, `Ayarlar`).
   - `BACK`: Close open drawer/menu; when closed, require double-Back within 2s (`Çıkmak için tekrar Geri tuşuna basın`).
 - **Drawer Focus:** High-contrast `3dp` focus border + `1.04f` scale; rows show logo, `20sp` bold name, current & next program.
+- **Search:** `Ara` at the top of the drawer opens a two-column panel: 6-column keypad (`A–Z`, `0–9`, `Boşluk`, `Sil`, `Temizle`) and live results. Never opens the system keyboard. `DPAD_RIGHT` at the keypad's edge goes to the first result, `DPAD_LEFT` back to the keypad; `BACK` clears the text, then returns to the drawer.
+
+### 4.3 Shared
+- **Search matching:** Ignores case, Turkish accents (`ı/İ`, `ç`, `ğ`, `ö`, `ş`, `ü`), spaces and punctuation, across all categories. Names that start with the query come first.
+- **Görüntü (picture shape):** One press cycles `Sığdır` (fit, default) → `Doldur` (zoom) → `Esnet` (fill). One stored choice for both UIs.
 
 ## 5. Accessibility, Theme & Turkish Copy
 - High-contrast Light & Dark palettes (WCAG AAA target) + System follow.

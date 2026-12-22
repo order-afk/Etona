@@ -35,12 +35,13 @@ import com.orderafk.sadetv.R
 import com.orderafk.sadetv.data.settings.ThemeMode
 import com.orderafk.sadetv.ui.PlayerUiState
 import com.orderafk.sadetv.ui.THEME_OPTIONS
+import com.orderafk.sadetv.ui.label
 
 private enum class MenuPage { MAIN, QUALITY, THEME }
 
 internal val QuickMenuWidth = 380.dp
 
-/** Quality, favorite, theme and settings, over the running picture. */
+/** Quality, picture shape, favorite, theme and settings, over the running picture. */
 @Composable
 internal fun QuickMenu(
     state: PlayerUiState,
@@ -95,6 +96,12 @@ internal fun QuickMenu(
                             value = stringResource(state.mode.labelFor(state.quality)),
                             modifier = entryFocus(MenuPage.QUALITY),
                             onClick = { open(MenuPage.QUALITY) },
+                        )
+                        MenuEntry(
+                            icon = R.drawable.ic_aspect,
+                            label = stringResource(R.string.aspect),
+                            value = stringResource(state.aspectMode.label),
+                            onClick = actions::onCycleAspectMode,
                         )
                         state.channel?.let { channel ->
                             val favorite = channel.isFavorite

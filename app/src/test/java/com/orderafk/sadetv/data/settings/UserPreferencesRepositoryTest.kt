@@ -68,6 +68,7 @@ class UserPreferencesRepositoryTest {
         repository.setExternalM3uEnabled(true)
         repository.setTouchQuality(VideoQuality.P360)
         repository.setTvQuality(VideoQuality.P1080)
+        repository.cycleAspectMode()
         repository.toggleFavorite("ntv", channels)
 
         job.cancelAndJoin()
@@ -83,6 +84,7 @@ class UserPreferencesRepositoryTest {
                 externalM3uEnabled = true,
                 touchQuality = VideoQuality.P360,
                 tvQuality = VideoQuality.P1080,
+                aspectMode = AspectMode.ZOOM,
             ),
             current(),
         )
@@ -131,6 +133,23 @@ class UserPreferencesRepositoryTest {
             UserPreferences(customFavorites = setOf("trt1", "atv", "ntv"), lastWatchedChannelId = "ntv"),
             current(),
         )
+    }
+
+    @Test
+    fun aspectMode_cyclesAndSurvivesReopening() = runBlocking {
+        assertEquals(AspectMode.FIT, current().aspectMode)
+        for (expected in listOf(AspectMode.ZOOM, AspectMode.FILL, AspectMode.FIT, AspectMode.ZOOM, AspectMode.FILL)) {
+            repository.cycleAspectMode()
+            assertEquals(expected, current().aspectMode)
+        }
+        job.cancelAndJoin()
+        open()
+        assertEquals(AspectMode.FILL, current().aspectMode)
+
+        store.edit { it[UserPreferencesRepository.Keys.ASPECT_MODE] = "REMOVED_MODE" }
+        assertEquals(AspectMode.FIT, current().aspectMode)
+        repository.cycleAspectMode()
+        assertEquals(AspectMode.ZOOM, current().aspectMode)
     }
 
     @Test
