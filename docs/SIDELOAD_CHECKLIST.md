@@ -20,6 +20,22 @@
 
 Neither file is ever committed (`.gitignore`).
 
+### Signed releases on GitHub (once per repository)
+
+The "Sade TV Release" workflow signs with the same key. Add these four under Settings > Secrets and
+variables > Actions:
+
+| Secret | Value |
+|---|---|
+| `RELEASE_KEYSTORE_BASE64` | `sade-tv-release.jks` as base64: `base64 < sade-tv-release.jks` |
+| `RELEASE_KEYSTORE_PASSWORD` | `storePassword` from `keystore.properties` |
+| `RELEASE_KEY_ALIAS` | `keyAlias`, normally `sadetv` |
+| `RELEASE_KEY_PASSWORD` | `keyPassword` |
+
+To release, raise `versionCode` and `versionName` in `app/build.gradle.kts`, merge to `main`, then push
+the matching tag (`versionName` 1.1.0 is tag `v1.1.0`) or start the workflow by hand with that tag.
+The release holds `SadeTV-v1.1.0.apk` and its `.sha256`.
+
 ## 2. Before testing
 
 - [ ] `https://raw.githubusercontent.com/order-afk/sade-tv-data/main/channels.json` opens in a
@@ -103,3 +119,4 @@ adb -s DEVICE logcat -d -b main,crash > sadetv-log.txt
 
 Crash lines of a release build are shortened. Keep
 `app/build/outputs/mapping/release/mapping.txt` of every APK you hand out to make them readable.
+For a GitHub release it is in the workflow run, under Artifacts, for 90 days: download it before then.

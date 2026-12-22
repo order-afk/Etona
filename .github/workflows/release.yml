@@ -1,0 +1,178 @@
+name: Sade TV Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, "v" + versionName (e.g. v1.1.0). Created if it does not exist.
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+# Not cancelled midway, so a release is never left half published. A second run
+# for the same tag waits, then ends in the "plan" job.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  plan:
+    name: Check tag and existing releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+      ref: ${{ steps.check.outputs.ref }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+(\.[0-9]+)+([.-][0-9A-Za-z]+)*$ ]]; then
+            echo "::error::The tag must look like v1.1.0."
+            exit 1
+          fi
+
+          # Assigned first, so an API error stops the job instead of reading as "no release".
+          releases="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq -- "$TAG" <<<"$releases"; then
+            if [ "$GITHUB_EVENT_NAME" = push ]; then
+              echo "::notice::Release $TAG already exists, nothing to do."
+              echo "publish=false" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Release $TAG already exists (it may be a draft). Delete it first or use a new version."
+            exit 1
+          fi
+
+          # An existing tag is released as it is; otherwise the tag is created on this commit.
+          tags="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[].ref')"
+          if grep -Fxq -- "refs/tags/$TAG" <<<"$tags"; then
+            ref="refs/tags/$TAG"
+          else
+            ref="$GITHUB_SHA"
+          fi
+          echo "Releasing $TAG from $ref"
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
+          echo "publish=true" >>"$GITHUB_OUTPUT"
+
+  release:
+    name: Build, sign and publish
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+
+      - name: Check that the tag matches versionName
+        run: |
+          version="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG does not match versionName \"$version\" in app/build.gradle.kts."
+            exit 1
+          fi
+
+      # Before the build, so a missing secret does not cost build minutes.
+      - name: Check that the signing secrets are set
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is not set (see docs/SIDELOAD_CHECKLIST.md)."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # "basic" is the open source cache. The default one is proprietary and only a
+      # free preview for private repositories.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Run QA gate
+        run: ./scripts/qa-gate.sh
+
+      # Gradle builds unsigned here and never sees the key. The passwords reach
+      # apksigner through the environment, not the command line.
+      - name: Sign
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          umask 077
+          keystore="$RUNNER_TEMP/sade-tv-release.jks"
+          base64 --decode <<<"$RELEASE_KEYSTORE_BASE64" >"$keystore"
+
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -name '[0-9]*' ! -name '*-*' | sort -V | tail -n 1)"
+          echo "BUILD_TOOLS=$build_tools" >>"$GITHUB_ENV"
+
+          mkdir -p "$RUNNER_TEMP/dist"
+          "$build_tools/zipalign" -f -P 16 4 \
+            app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$build_tools/apksigner" sign \
+            --ks "$keystore" \
+            --ks-pass env:RELEASE_KEYSTORE_PASSWORD \
+            --ks-key-alias "$RELEASE_KEY_ALIAS" \
+            --key-pass env:RELEASE_KEY_PASSWORD \
+            --v4-signing-enabled false \
+            --out "$RUNNER_TEMP/dist/SadeTV-$TAG.apk" \
+            "$RUNNER_TEMP/aligned.apk"
+
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sade-tv-release.jks"
+
+      - name: Verify the signed APK
+        run: |
+          apk="$RUNNER_TEMP/dist/SadeTV-$TAG.apk"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$apk"
+          ./scripts/qa-gate.sh --skip-build "$apk"
+
+      # Makes the shortened crash lines of this APK readable. Before publishing,
+      # so there is no release without it.
+      - name: Keep the R8 mapping
+        uses: actions/upload-artifact@v7
+        with:
+          name: SadeTV-${{ env.TAG }}-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          commit="$(git rev-parse HEAD)"
+          cd "$RUNNER_TEMP/dist"
+          sha256sum "SadeTV-$TAG.apk" >"SadeTV-$TAG.apk.sha256"
+          cat "SadeTV-$TAG.apk.sha256"
+          gh release create "$TAG" "SadeTV-$TAG.apk" "SadeTV-$TAG.apk.sha256" \
+            --target "$commit" \
+            --title "Sade TV $TAG" \
+            --generate-notes
