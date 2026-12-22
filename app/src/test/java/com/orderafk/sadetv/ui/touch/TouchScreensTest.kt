@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -27,10 +30,13 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import com.orderafk.sadetv.data.channels.Channel
+import com.orderafk.sadetv.data.settings.AspectMode
 import com.orderafk.sadetv.data.settings.ThemeMode
 import com.orderafk.sadetv.data.settings.UiMode
 import com.orderafk.sadetv.data.settings.VideoQuality
@@ -107,7 +113,91 @@ class TouchScreensTest {
         compose.onNodeWithText("Henüz favori kanalınız yok.", substring = true).assertIsDisplayed()
     }
 
+    @Test
+    fun homeSearch_filtersAllChannelsAndRestoresTheTab() {
+        val all = channels + ChannelUi("s", "Sözcü TV", null, "Ana Haber", null, false)
+        showHome(HomeUiState(false, CATEGORIES, "ulusal", channels, all))
+        searchField().assertDoesNotExist()
+        compose.onNodeWithContentDescription("Kanal ara").assertHeightIsAtLeast(56.dp).performClick()
+        searchField().assertHeightIsAtLeast(56.dp).assertIsFocused()
+        compose.onNodeWithContentDescription("Yazıyı sil").assertDoesNotExist()
+        compose.onNodeWithText("Ulusal").assertIsSelected() // Nothing typed yet: nothing changes.
+        compose.onNodeWithText("Kanal 0").assertIsDisplayed()
+
+        searchField().performTextInput("soz")
+        compose.onNodeWithText("Sözcü TV").assertIsDisplayed()
+        compose.onNodeWithText("Şu an: Ana Haber").assertIsDisplayed()
+        compose.onNodeWithText("Kanal 0").assertDoesNotExist()
+        compose.onNodeWithText("Ulusal").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Yazıyı sil").assertHeightIsAtLeast(48.dp).performClick()
+        searchField().assertIsDisplayed().assert(hasText(""))
+        compose.onNodeWithText("Ulusal").assertIsSelected()
+        compose.onNodeWithText("Kanal 0").assertIsDisplayed()
+
+        searchField().performTextInput("xyz")
+        compose.onNodeWithText("Aradığınız kanal bulunamadı.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Aramayı kapat").assertHeightIsAtLeast(56.dp).performClick()
+        searchField().assertDoesNotExist()
+        compose.onNodeWithText("Ulusal").assertIsSelected()
+        compose.onNodeWithText("Kanal 0").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Kanal ara").performClick()
+        searchField().performTextInput("360") // Starts empty again.
+        compose.onNodeWithText("Aradığınız kanal bulunamadı.").assertIsDisplayed()
+        pressBack()
+        searchField().assertDoesNotExist()
+        assertTrue(events.isEmpty())
+
+        compose.onNodeWithContentDescription("Kanal ara").performClick()
+        searchField().performTextInput("SÖZCÜ")
+        compose.onNodeWithText("Şu an: Ana Haber").performClick()
+        assertEquals(listOf("open s"), events)
+    }
+
+    /** Where the user was in the tab must not be lost by a search. */
+    @Test
+    fun homeSearch_keepsTheScrollPositionOfTheTab() {
+        val many = List(80) { ChannelUi("m$it", "Uzun $it", null, null, null, false) }
+        showHome(HomeUiState(false, CATEGORIES, "ulusal", many, many))
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(60)
+        compose.onNodeWithText("Uzun 60").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Kanal ara").performClick()
+        searchField().performTextInput("uzun 7")
+        compose.onNodeWithText("Uzun 7").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Aramayı kapat").performClick()
+        compose.onNodeWithText("Uzun 60").assertIsDisplayed()
+    }
+
     // -------------------------------------------------------------- Player
+
+    @Test
+    fun player_aspectButtonCyclesAndBrieflyNamesTheMode() {
+        compose.mainClock.autoAdvance = false
+        showPlayer(PlaybackState.Playing(CHANNEL))
+        nextFrame()
+        compose.onNodeWithText("Görüntü: Sığdır").assertDoesNotExist()
+        for (mode in listOf("Doldur", "Esnet", "Sığdır")) {
+            compose.onNodeWithText("Görüntü").assertHeightIsAtLeast(56.dp).performClick()
+            nextFrame()
+            nextFrame()
+            compose.onNodeWithText("Görüntü: $mode").assertIsDisplayed()
+        }
+        compose.mainClock.advanceTimeBy(2_500)
+        nextFrame()
+        compose.onNodeWithText("Görüntü: Sığdır").assertDoesNotExist()
+        controls("Görüntü: Sığdır").assertIsDisplayed() // What a screen reader says for the button.
+        assertEquals(listOf("aspect", "aspect", "aspect"), events)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h851dp-port-xxhdpi")
+    fun player_phone_showsAllControlsInTwoRows() {
+        showPlayer(PlaybackState.Playing(CHANNEL))
+        val rows = listOf("Önceki", "Görüntü: Sığdır", "Sonraki", "Kanal Listesi", "Kalite", "Favorilerden çıkar")
+            .map { controls(it).assertIsDisplayed().getUnclippedBoundsInRoot().top }
+        assertEquals(listOf(3, 3), rows.groupBy { it }.values.map { it.size })
+    }
 
     @Test
     fun player_overlayHidesAfterFourSecondsAndReturnsOnTap() {
@@ -253,6 +343,10 @@ class TouchScreensTest {
 
     private var playback by mutableStateOf<PlaybackState>(PlaybackState.Idle)
 
+    private var aspect by mutableStateOf(AspectMode.FIT)
+
+    private fun searchField() = compose.onNode(hasSetTextAction())
+
     private fun show(content: @Composable () -> Unit) =
         compose.setContent { SadeTvTheme(ThemeMode.LIGHT, content = content) }
 
@@ -274,11 +368,15 @@ class TouchScreensTest {
             override fun onNext() { events += "next" }
             override fun onZap(channelId: String) { events += "zap $channelId" }
             override fun onSelectQuality(quality: VideoQuality) { events += "quality $quality" }
+            override fun onCycleAspectMode() {
+                events += "aspect"
+                aspect = aspect.next()
+            }
             override fun onToggleFavorite(channelId: String) { events += "favorite $channelId" }
             override fun onPlaybackAction(action: PlaybackAction) { events += action.name }
             override fun onExit() { events += "exit" }
         }
-        show { PlayerScreen(PlayerUiState(playback, channels[0], channels), actions) { } }
+        show { PlayerScreen(PlayerUiState(playback, channels[0], channels, aspectMode = aspect), actions) { } }
     }
 
     private fun showSettings(state: SettingsUiState) = show {

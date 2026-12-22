@@ -75,6 +75,11 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         set(Keys.TV_QUALITY, quality.name)
     }
 
+    /** Steps from what is stored, so that two quick presses are two steps. */
+    suspend fun cycleAspectMode() {
+        dataStore.edit { it[Keys.ASPECT_MODE] = it.aspectMode().next().name }
+    }
+
     /** Restores every setting. Favorites and the last channel are personal data and stay. */
     suspend fun resetSettings() {
         dataStore.edit { prefs ->
@@ -100,7 +105,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         externalM3uEnabled = prefs[Keys.M3U_ENABLED] ?: false,
         touchQuality = VideoQuality.TOUCH_OPTIONS.named(prefs[Keys.TOUCH_QUALITY]) ?: VideoQuality.AUTO,
         tvQuality = VideoQuality.TV_OPTIONS.named(prefs[Keys.TV_QUALITY]) ?: VideoQuality.AUTO,
+        aspectMode = prefs.aspectMode(),
     )
+
+    private fun Preferences.aspectMode() = AspectMode.entries.named(this[Keys.ASPECT_MODE]) ?: AspectMode.FIT
 
     private fun <E : Enum<E>> List<E>.named(name: String?): E? = firstOrNull { it.name == name }
 
@@ -114,5 +122,6 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val M3U_ENABLED = booleanPreferencesKey("external_m3u_enabled")
         val TOUCH_QUALITY = stringPreferencesKey("touch_quality")
         val TV_QUALITY = stringPreferencesKey("tv_quality")
+        val ASPECT_MODE = stringPreferencesKey("aspect_mode")
     }
 }

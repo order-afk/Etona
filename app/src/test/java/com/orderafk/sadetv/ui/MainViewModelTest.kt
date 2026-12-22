@@ -12,6 +12,7 @@ import com.orderafk.sadetv.data.channels.ChannelRepository
 import com.orderafk.sadetv.data.epg.EpgDatabase
 import com.orderafk.sadetv.data.epg.EpgRepository
 import com.orderafk.sadetv.data.m3u.ExternalPlaylistRepository
+import com.orderafk.sadetv.data.settings.AspectMode
 import com.orderafk.sadetv.data.settings.ThemeMode
 import com.orderafk.sadetv.data.settings.UiMode
 import com.orderafk.sadetv.data.settings.UserPreferences
@@ -157,6 +158,20 @@ class MainViewModelTest {
         assertEquals(VideoQuality.P480, stored().touchQuality)
     }
 
+    @Test
+    fun aspectMode_isSharedByBothUisAndRemembered() {
+        start()
+        assertEquals(AspectMode.FIT, model.player.value.aspectMode)
+        model.cycleAspectMode()
+        model.cycleAspectMode() // Two quick taps are two steps.
+        await("stretched") { model.player.value.aspectMode == AspectMode.FILL }
+
+        start(isTelevision = true)
+        await("remembered") { model.player.value.aspectMode == AspectMode.FILL }
+        model.cycleAspectMode()
+        await("back to the start") { stored().aspectMode == AspectMode.FIT }
+    }
+
     // -------------------------------------------------- Home and favorites
 
     @Test
@@ -173,6 +188,30 @@ class MainViewModelTest {
         assertEquals("ulusal", model.home.value.selectedCategoryId)
         model.selectCategory("haber")
         await("news") { shown() == listOf("c", "d") }
+    }
+
+    @Test
+    fun allChannels_doNotDependOnTheCategory() {
+        val epg = server.text("/epg.xml", "<tv>" + program("epg.c", 0, 1, "Spor") + "</tv>")
+        start(config(epgUrl = epg))
+        fun all() = model.home.value.allChannels
+        await("programs") { all().any { it.now == "Spor" } }
+        assertEquals(listOf("a", "b", "c", "d"), all().map { it.id })
+        model.selectCategory("ulusal")
+        await("national") { shown() == listOf("a", "b") }
+        assertEquals(listOf("a", "b", "c", "d"), all().map { it.id })
+    }
+
+    @Test
+    fun play_fromAnotherCategory_keepsTheSelectedOne() {
+        server.audio("d")
+        start()
+        model.selectCategory("ulusal")
+        await("national") { shown() == listOf("a", "b") }
+        model.play("d") // As found by the search.
+        awaitPlaying("d")
+        assertEquals(listOf("a", "b", "c", "d"), model.player.value.playlist.map { it.id })
+        assertEquals("ulusal", model.home.value.selectedCategoryId)
     }
 
     @Test

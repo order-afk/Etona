@@ -65,7 +65,7 @@ fun TouchApp(viewModel: MainViewModel, controller: SadePlayerController, isDarkT
                 }
                 // Always dark: bright panels next to a moving picture are tiring.
                 SadeTvTheme(ThemeMode.DARK) {
-                    PlayerScreen(state, actions) { PlayerHost(controller, Modifier.fillMaxSize()) }
+                    PlayerScreen(state, actions) { PlayerHost(controller, Modifier.fillMaxSize(), state.aspectMode) }
                 }
             }
 

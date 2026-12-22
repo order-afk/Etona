@@ -131,6 +131,7 @@ class MainViewModel(
                         if (category == FAVORITES_CATEGORY_ID) it.isFavorite else channel.categoryId == category
                     }
                 },
+                allChannels = config.channels.mapNotNull { models[it.id] },
             )
         }.flowOn(computeDispatcher).whileUiActive(HomeUiState())
 
@@ -144,6 +145,7 @@ class MainViewModel(
                 playlist = list.map { models[it.id] ?: it.toUi() },
                 mode = mode,
                 quality = prefs.qualityFor(mode),
+                aspectMode = prefs.aspectMode,
             )
         }.whileUiActive(PlayerUiState())
 
@@ -282,6 +284,11 @@ class MainViewModel(
                 null -> Unit
             }
         }
+    }
+
+    /** The next way to fill the screen. Unlike the quality, one choice for both UIs. */
+    fun cycleAspectMode() {
+        viewModelScope.launch { preferences.cycleAspectMode() }
     }
 
     fun setThemeMode(mode: ThemeMode) {

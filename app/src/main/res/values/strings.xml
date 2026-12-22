@@ -17,6 +17,17 @@
     <string name="use_light_theme">Açık görünüme geç</string>
     <string name="settings">Ayarlar</string>
 
+    <!-- Channel search -->
+    <string name="search">Ara</string>
+    <string name="search_open">Kanal ara</string>
+    <string name="search_close">Aramayı kapat</string>
+    <string name="search_clear">Yazıyı sil</string>
+    <string name="search_hint">Kanal adını yazın</string>
+    <string name="search_empty">Aradığınız kanal bulunamadı.</string>
+    <string name="key_space">Boşluk</string>
+    <string name="key_backspace">Sil</string>
+    <string name="key_clear">Temizle</string>
+
     <!-- Player -->
     <string name="back">Geri</string>
     <string name="previous_channel">Önceki</string>
@@ -79,6 +90,13 @@
     <string name="action_retry">Tekrar Dene</string>
     <string name="action_next_channel">Sonraki Kanal</string>
     <string name="action_resume">Devam Et</string>
+
+    <!-- How the picture fills the screen -->
+    <string name="aspect">Görüntü</string>
+    <string name="aspect_current">Görüntü: %1$s</string>
+    <string name="aspect_fit">Sığdır</string>
+    <string name="aspect_zoom">Doldur</string>
+    <string name="aspect_fill">Esnet</string>
 
     <!-- Video quality -->
     <string name="quality_auto_touch">Otomatik (Maks. 720p)</string>

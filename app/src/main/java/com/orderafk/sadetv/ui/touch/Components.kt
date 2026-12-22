@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -50,8 +51,14 @@ internal fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifi
 }
 
 @Composable
-internal fun LargeIconButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(SadeTvDimens.MinTouchTarget)) {
+internal fun LargeIconButton(
+    @DrawableRes icon: Int,
+    description: String,
+    onClick: () -> Unit,
+    highlighted: Boolean = false,
+) {
+    val colors = if (highlighted) IconButtonDefaults.filledIconButtonColors() else IconButtonDefaults.iconButtonColors()
+    IconButton(onClick = onClick, modifier = Modifier.size(SadeTvDimens.MinTouchTarget), colors = colors) {
         Icon(painterResource(icon), contentDescription = description, modifier = Modifier.size(32.dp))
     }
 }

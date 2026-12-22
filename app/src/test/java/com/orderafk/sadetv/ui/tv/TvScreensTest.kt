@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -36,6 +37,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import com.orderafk.sadetv.data.channels.Channel
+import com.orderafk.sadetv.data.settings.AspectMode
 import com.orderafk.sadetv.data.settings.ThemeMode
 import com.orderafk.sadetv.data.settings.UiMode
 import com.orderafk.sadetv.data.settings.VideoQuality
@@ -81,6 +83,7 @@ class TvScreensTest {
     private var current by mutableStateOf("u12")
     private var playback by mutableStateOf<PlaybackState>(PlaybackState.Playing(channel("u12")))
     private var quality by mutableStateOf(VideoQuality.AUTO)
+    private var aspect by mutableStateOf(AspectMode.FIT)
 
     /** Replaces the device's own idea of whether a finger or the remote is in use. */
     private var inputMode: FakeInputMode? = null
@@ -191,6 +194,12 @@ class TvScreensTest {
         press(Key.DirectionUp)
         focusedTab("Ulusal")
         press(Key.DirectionUp)
+        focused("Ara")
+        press(Key.DirectionUp)
+        press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        focused("Ara")
+        press(Key.DirectionDown) // To the selected tab, not to the nearest one.
         focusedTab("Ulusal")
 
         press(Key.DirectionRight) // The next tab switches the list at once.
@@ -233,6 +242,183 @@ class TvScreensTest {
         focused("Haber 0").assertIsDisplayed()
     }
 
+    // -------------------------------------------------------------- Search
+
+    @Test
+    fun search_findsAChannelOfAnyTabWithTheRemote() {
+        showPlayer()
+        openSearch()
+        focused("A")
+        compose.onNode(hasSetTextAction()).assertDoesNotExist() // Nothing that could open the system keyboard.
+        repeat(3) { press(Key.DirectionDown) }
+        focused("S")
+        press(Key.DirectionCenter)
+        query().assertTextEquals("S")
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        focused("O")
+        press(Key.DirectionCenter)
+        query().assertTextEquals("SO")
+        compose.onNodeWithText("Şu an: Program s1").assertIsDisplayed()
+        compose.onNodeWithText("Ulusal 0").assertDoesNotExist()
+
+        repeat(3) { press(Key.DirectionRight) }
+        focused("R")
+        press(Key.DirectionRight) // Past the edge of the keypad: the first result.
+        focused("Sözcü TV")
+        press(Key.DirectionLeft) // And back to the same key.
+        focused("R")
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("drawer", "zap s1"), events)
+        query().assertDoesNotExist()
+        compose.onNodeWithText("Ara").assertDoesNotExist()
+        infoBar().assertIsDisplayed()
+        press(Key.DirectionUp)
+        assertEquals("next", events.last())
+    }
+
+    @Test
+    fun search_backClearsThenReturnsToTheDrawer() {
+        showPlayer()
+        openSearch()
+        press(Key.DirectionCenter)
+        query().assertTextEquals("A")
+        repeat(6) { press(Key.DirectionRight) }
+        focused("Ulusal 0")
+        press(Key.Back)
+        query().assertTextEquals("Kanal adını yazın")
+        focused("F")
+        press(Key.Back)
+        query().assertDoesNotExist()
+        focused("Ara")
+        press(Key.DirectionDown)
+        focusedTab("Ulusal")
+        press(Key.DirectionDown)
+        focused("Ulusal 12").assertIsDisplayed()
+        press(Key.Back)
+        compose.onNodeWithText("Ara").assertDoesNotExist()
+        press(Key.DirectionUp)
+        assertEquals(listOf("drawer", "next"), events)
+    }
+
+    /** The finger takes the focus away; the remote must find it where it was. */
+    @Test
+    fun search_remoteAfterFingerContinuesAtTheSamePlace() {
+        inputMode = FakeInputMode(InputMode.Keyboard)
+        showPlayer()
+        press(Key.DirectionLeft)
+        press(Key.DirectionLeft)
+        press(Key.DirectionUp)
+        focused("Ara")
+        loseFocusToFinger()
+        focused("Ara")
+        press(Key.DirectionDown)
+        focusedTab("Ulusal")
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        focused("B")
+        loseFocusToFinger()
+        focused("B")
+    }
+
+    @Test
+    fun search_focusNeverLeavesThePanel() {
+        showPlayer()
+        openSearch()
+        press(Key.DirectionLeft)
+        focused("A")
+        press(Key.DirectionUp)
+        focused("Kapat")
+        press(Key.DirectionUp)
+        focused("Kapat")
+        press(Key.DirectionRight)
+        focused("Ulusal 0")
+        press(Key.DirectionUp)
+        focused("Ulusal 0")
+        repeat(15) { press(Key.DirectionDown) }
+        focused("Ulusal 15").assertIsDisplayed()
+        press(Key.DirectionRight)
+        focused("Ulusal 15")
+        press(Key.DirectionLeft)
+        focused("Kapat")
+        press(Key.DirectionRight) // Always the first result, however far the list was scrolled.
+        focused("Ulusal 0").assertIsDisplayed()
+        press(Key.DirectionLeft)
+
+        repeat(12) { press(Key.DirectionDown) }
+        focused("Temizle")
+        press(Key.DirectionLeft)
+        focused("Sil")
+        press(Key.DirectionLeft)
+        focused("Boşluk")
+        press(Key.DirectionLeft)
+        focused("Boşluk")
+
+        // One result: neither up nor down may jump to the keypad beside it.
+        for (symbol in "SOZ") key("$symbol").performClick()
+        useRemote()
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        pressUntilFocused(Key.DirectionRight, "Sözcü TV")
+        for (direction in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionRight)) {
+            press(direction)
+            focused("Sözcü TV")
+        }
+    }
+
+    @Test
+    fun search_heldRightStopsAtTheEdgeOfTheKeypad() {
+        showPlayer()
+        openSearch()
+        compose.onRoot().performKeyInput {
+            keyDown(Key.DirectionRight)
+            advanceEventTime(3_000)
+            keyUp(Key.DirectionRight)
+        }
+        compose.waitForIdle()
+        focused("F")
+    }
+
+    @Test
+    fun search_withoutResultsKeepsTheFocusOnTheKeypad() {
+        showPlayer()
+        openSearch()
+        repeat(2) { press(Key.DirectionDown) }
+        repeat(4) { press(Key.DirectionRight) }
+        focused("Q")
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Aradığınız kanal bulunamadı.").assertIsDisplayed()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        focused("R")
+        press(Key.DirectionCenter)
+        query().assertTextEquals("QR")
+    }
+
+    @Test
+    fun search_worksWithAFinger() {
+        showPlayer(remote = false)
+        tapVideo(0.2f)
+        compose.onNodeWithText("Ara").assertHeightIsAtLeast(56.dp).performClick()
+        for (text in listOf("H", "Boşluk", "4", "Sil", "3")) key(text).assertHeightIsAtLeast(48.dp).performClick()
+        query().assertTextEquals("H 3")
+        key("Temizle").performClick()
+        for (symbol in "HABER3") key("$symbol").performClick()
+        compose.onNodeWithText("Haber 3").performClick()
+        assertEquals(listOf("drawer", "zap h3"), events)
+        query().assertDoesNotExist()
+
+        tapVideo(0.2f)
+        compose.onNodeWithText("Ara").performClick()
+        key("H").performClick()
+        compose.onNodeWithText("Kapat").assertHeightIsAtLeast(48.dp).performClick()
+        query().assertDoesNotExist()
+        compose.onNodeWithText("İzleniyor").assertIsDisplayed()
+    }
+
     // ---------------------------------------------------------- Quick menu
 
     @Test
@@ -250,6 +436,13 @@ class TvScreensTest {
         press(Key.DirectionCenter)
         focused("Kalite")
         compose.onNodeWithText("720p").assertIsDisplayed()
+
+        press(Key.DirectionDown)
+        focused("Görüntü")
+        for (mode in listOf("Doldur", "Esnet", "Sığdır")) { // One press each, without another page.
+            press(Key.DirectionCenter)
+            focused("Görüntü").assert(hasText(mode))
+        }
 
         press(Key.DirectionDown)
         focused("Favorilere ekle")
@@ -276,7 +469,7 @@ class TvScreensTest {
         focused("Ayarlar")
         press(Key.DirectionCenter)
         compose.onNodeWithText("Arayüz Modu").assertIsDisplayed()
-        assertEquals(listOf("quality P720", "favorite u12", "theme LIGHT"), events)
+        assertEquals(listOf("quality P720", "aspect", "aspect", "aspect", "favorite u12", "theme LIGHT"), events)
         press(Key.Back)
         press(Key.DirectionUp)
         assertEquals("next", events.last())
@@ -406,12 +599,14 @@ class TvScreensTest {
         tapVideo(0.9f)
         compose.onNodeWithText("Kalite").performClick()
         compose.onNodeWithText("480p").performClick()
+        compose.onNodeWithText("Görüntü").performClick()
+        compose.onNodeWithText("Doldur").assertIsDisplayed()
         compose.onNodeWithText("Favorilere ekle").performClick()
         compose.onNodeWithText("Tema").performClick()
         compose.onNodeWithText("Sistem").performClick()
         tapVideo(0.1f)
         compose.onNodeWithText("Kalite").assertDoesNotExist()
-        assertEquals(listOf("quality P480", "favorite h2", "theme SYSTEM"), events.drop(3))
+        assertEquals(listOf("quality P480", "aspect", "favorite h2", "theme SYSTEM"), events.drop(3))
     }
 
     // ------------------------------------------------------------ Settings
@@ -516,12 +711,13 @@ class TvScreensTest {
                 "haber" -> if (newsEmpty) emptyList() else news
                 else -> emptyList()
             }
-            val channel = (national + news).first { it.id == current }
+            val all = national + news + ui("s1", "Sözcü TV")
+            val channel = all.first { it.id == current }
             TvPlayerScreen(
                 state = PlayerUiState(
-                    playback, channel.copy(isFavorite = current in favorites), national, PlaybackMode.TV, quality,
+                    playback, channel.copy(isFavorite = current in favorites), national, PlaybackMode.TV, quality, aspect,
                 ),
-                home = HomeUiState(false, CATEGORIES, category, visible),
+                home = HomeUiState(false, CATEGORIES, category, visible, all),
                 themeMode = theme,
                 actions = playerActions,
                 video = { },
@@ -542,6 +738,10 @@ class TvScreensTest {
         override fun onSelectQuality(quality: VideoQuality) {
             events += "quality $quality"
             this@TvScreensTest.quality = quality
+        }
+        override fun onCycleAspectMode() {
+            events += "aspect"
+            aspect = aspect.next()
         }
         override fun onToggleFavorite(channelId: String) {
             events += "favorite $channelId"
@@ -579,6 +779,28 @@ class TvScreensTest {
         compose.waitForIdle()
         if (remote && focusedCount("✓ Koyu") == 0) press(Key.DirectionDown)
     }
+
+    private fun loseFocusToFinger() {
+        compose.runOnUiThread { compose.activity.currentFocus?.clearFocus() }
+        inputMode?.inputMode = InputMode.Touch
+        compose.waitForIdle()
+        inputMode?.inputMode = InputMode.Keyboard
+        compose.waitForIdle()
+        if (compose.onAllNodes(isFocused() and hasClickAction()).fetchSemanticsNodes().isEmpty()) press(Key.DirectionDown)
+    }
+
+    private fun openSearch() {
+        press(Key.DirectionLeft)
+        press(Key.DirectionLeft)
+        press(Key.DirectionUp)
+        focused("Ara")
+        press(Key.DirectionCenter)
+    }
+
+    /** A key of the search keypad; the query above it may show the same letter. */
+    private fun key(text: String) = compose.onNode(hasText(text) and hasClickAction())
+
+    private fun query() = compose.onNodeWithTag(SEARCH_QUERY_TAG)
 
     private fun press(key: Key) {
         if (key == Key.Back) {

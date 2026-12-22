@@ -59,6 +59,9 @@ adb -s DEVICE install -r app/build/outputs/apk/release/app-release.apk
 - [ ] A channel starts, picture and sound stay in sync for 10 minutes.
 - [ ] One tap on the picture shows the controls. Previous, next, the channel panel on the right, quality
       (nothing above 720p) and favorite all work.
+- [ ] "Görüntü" switches between Sığdır, Doldur and Esnet, and is remembered after closing the app.
+- [ ] Search icon: "cocuk" finds TRT Çocuk from any tab. X empties the field, the icon closes it, and
+      the earlier tab is back.
 - [ ] Rotate while playing: the picture continues.
 - [ ] Home button, then back into the app: the live picture returns.
 - [ ] Wi-Fi off: "Tekrar Dene" appears. Wi-Fi on: playback comes back.
@@ -74,7 +77,9 @@ adb -s DEVICE install -r app/build/outputs/apk/release/app-release.apk
 - [ ] Up / CH+ next and down / CH- previous channel. The bar at the bottom goes away after 4 seconds.
 - [ ] OK and left open the channel list on the current channel; the picture keeps running.
 - [ ] In the list: left goes to the tabs, down goes back to the channels, Geri closes it.
-- [ ] Right opens the menu: Kalite (nothing above 1080p), Favori, Tema, Ayarlar.
+- [ ] Up from the tabs is "Ara". Type S, O, Z with the remote: Sözcü TV appears, right goes to it, OK plays
+      it. The Google keyboard never opens. Geri first empties the text, then returns to the list.
+- [ ] Right opens the menu: Kalite (nothing above 1080p), Görüntü, Favori, Tema, Ayarlar.
 - [ ] Settings can be operated with the remote from the first to the last button. The address page can
       be left with down > Vazgeç, also after the on-screen keyboard was open.
 - [ ] Geri twice within 2 seconds leaves the app, once only shows the hint.

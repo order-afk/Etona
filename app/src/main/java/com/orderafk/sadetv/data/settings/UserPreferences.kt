@@ -25,6 +25,22 @@ enum class VideoQuality(val maxHeight: Int?) {
     }
 }
 
+/** How the picture fills a screen of another shape. */
+enum class AspectMode {
+    /** The whole picture, with black bars where needed. */
+    FIT,
+
+    /** No bars and no distortion, but the edges are cut off. */
+    ZOOM,
+
+    /** No bars and nothing cut off, but distorted. */
+    FILL,
+    ;
+
+    /** What one press of the button leads to. */
+    fun next(): AspectMode = entries[(ordinal + 1) % entries.size]
+}
+
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val uiMode: UiMode = UiMode.AUTO,
@@ -36,6 +52,7 @@ data class UserPreferences(
     val externalM3uEnabled: Boolean = false,
     val touchQuality: VideoQuality = VideoQuality.AUTO,
     val tvQuality: VideoQuality = VideoQuality.AUTO,
+    val aspectMode: AspectMode = AspectMode.FIT,
 ) {
     /** The URL to load, or null while the external playlist is off or unset. */
     val activeM3uUrl: String?
