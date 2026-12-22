@@ -27,15 +27,16 @@ val keystore: Map<String, String>? = if (keystoreFile.exists()) {
 }
 
 android {
+    // The code keeps the package of the app's former name; only applicationId is the app's identity.
     namespace = "com.orderafk.sadetv"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.orderafk.sadetv"
+        applicationId = "app.etona"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = false

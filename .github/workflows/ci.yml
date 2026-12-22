@@ -1,4 +1,4 @@
-name: Sade TV CI
+name: Etona CI
 
 on:
   pull_request:

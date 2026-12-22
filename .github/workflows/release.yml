@@ -1,4 +1,4 @@
-name: Sade TV Release
+name: Etona Release
 
 on:
   push:
@@ -125,7 +125,7 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           umask 077
-          keystore="$RUNNER_TEMP/sade-tv-release.jks"
+          keystore="$RUNNER_TEMP/etona-release.jks"
           base64 --decode <<<"$RELEASE_KEYSTORE_BASE64" >"$keystore"
 
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -name '[0-9]*' ! -name '*-*' | sort -V | tail -n 1)"
@@ -140,16 +140,16 @@ jobs:
             --ks-key-alias "$RELEASE_KEY_ALIAS" \
             --key-pass env:RELEASE_KEY_PASSWORD \
             --v4-signing-enabled false \
-            --out "$RUNNER_TEMP/dist/SadeTV-$TAG.apk" \
+            --out "$RUNNER_TEMP/dist/Etona-$TAG.apk" \
             "$RUNNER_TEMP/aligned.apk"
 
       - name: Remove the keystore
         if: always()
-        run: rm -f "$RUNNER_TEMP/sade-tv-release.jks"
+        run: rm -f "$RUNNER_TEMP/etona-release.jks"
 
       - name: Verify the signed APK
         run: |
-          apk="$RUNNER_TEMP/dist/SadeTV-$TAG.apk"
+          apk="$RUNNER_TEMP/dist/Etona-$TAG.apk"
           "$BUILD_TOOLS/apksigner" verify --print-certs "$apk"
           ./scripts/qa-gate.sh --skip-build "$apk"
 
@@ -158,7 +158,7 @@ jobs:
       - name: Keep the R8 mapping
         uses: actions/upload-artifact@v7
         with:
-          name: SadeTV-${{ env.TAG }}-mapping
+          name: Etona-${{ env.TAG }}-mapping
           path: app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 90
@@ -170,9 +170,9 @@ jobs:
         run: |
           commit="$(git rev-parse HEAD)"
           cd "$RUNNER_TEMP/dist"
-          sha256sum "SadeTV-$TAG.apk" >"SadeTV-$TAG.apk.sha256"
-          cat "SadeTV-$TAG.apk.sha256"
-          gh release create "$TAG" "SadeTV-$TAG.apk" "SadeTV-$TAG.apk.sha256" \
+          sha256sum "Etona-$TAG.apk" >"Etona-$TAG.apk.sha256"
+          cat "Etona-$TAG.apk.sha256"
+          gh release create "$TAG" "Etona-$TAG.apk" "Etona-$TAG.apk.sha256" \
             --target "$commit" \
-            --title "Sade TV $TAG" \
+            --title "Etona $TAG" \
             --generate-notes

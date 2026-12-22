@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Sade TV — R8 rules.
+# Etona — R8 rules.
 # Most libraries below ship consumer rules inside their AARs/JARs; the rules
 # here cover reflection paths those defaults do not, plus warnings for
 # optional platform classes that are never present on Android.

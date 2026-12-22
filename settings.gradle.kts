@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SadeTV"
+rootProject.name = "Etona"
 include(":app")

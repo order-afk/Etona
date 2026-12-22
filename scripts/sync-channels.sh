@@ -3,11 +3,11 @@
 # start and every start without internet. Run it before a release.
 #
 #   scripts/sync-channels.sh                          from GitHub (main branch)
-#   scripts/sync-channels.sh ../sade-tv-data/channels.json
+#   scripts/sync-channels.sh ../etona-data/channels.json
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-source=${1:-https://raw.githubusercontent.com/order-afk/sade-tv-data/main/channels.json}
+source=${1:-https://raw.githubusercontent.com/order-afk/etona-data/main/channels.json}
 target=app/src/main/assets/default_channels.json
 new=$(mktemp)
 trap 'rm -f "$new"' EXIT
