@@ -8,6 +8,7 @@ import com.orderafk.sadetv.data.settings.UiMode
 import com.orderafk.sadetv.data.settings.VideoQuality
 import com.orderafk.sadetv.player.PlaybackMode
 import com.orderafk.sadetv.player.PlaybackState
+import com.orderafk.sadetv.player.QualityPolicy
 
 /** What the root needs to pick a theme and a UI. */
 @Immutable
@@ -21,10 +22,9 @@ data class ChannelUi(
     val now: String?,
     val next: String?,
     val isFavorite: Boolean,
-) {
-    /** Prepared here, off the main thread, so that typing filters thousands of channels at once. */
-    internal val searchKey: String = searchKey(name)
-}
+    /** Prepared off the main thread, so that typing filters thousands of channels at once. */
+    val searchKey: String = searchKey(name),
+)
 
 /** [name] is null for the favorites tab, whose label is a string resource. */
 @Immutable
@@ -50,6 +50,8 @@ data class PlayerUiState(
     val mode: PlaybackMode = PlaybackMode.TOUCH,
     val quality: VideoQuality = VideoQuality.AUTO,
     val aspectMode: AspectMode = AspectMode.FIT,
+    /** The qualities to offer in this mode on this device. */
+    val policy: QualityPolicy = QualityPolicy.TOUCH_BASIC,
 )
 
 enum class RefreshStatus { NONE, RUNNING, UPDATED, FAILED }

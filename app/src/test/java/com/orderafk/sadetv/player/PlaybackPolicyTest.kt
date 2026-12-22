@@ -27,28 +27,6 @@ class PlaybackPolicyTest {
     private val context = RuntimeEnvironment.getApplication()
 
     @Test
-    fun qualityLabels_matchTheSpec() {
-        fun labels(mode: PlaybackMode) = mode.qualityOptions.map { context.getString(mode.labelFor(it)) }
-        assertEquals(
-            listOf("Otomatik (Maks. 720p)", "720p", "480p", "360p"),
-            labels(PlaybackMode.TOUCH),
-        )
-        assertEquals(
-            listOf("Otomatik (Maks. 1080p)", "1080p", "720p", "480p"),
-            labels(PlaybackMode.TV),
-        )
-    }
-
-    @Test
-    fun hardCaps() {
-        assertTrue(PlaybackMode.TOUCH.allows(1280, 720))
-        assertFalse(PlaybackMode.TOUCH.allows(1920, 1080))
-        assertTrue(PlaybackMode.TV.allows(1920, 1080))
-        assertFalse(PlaybackMode.TV.allows(3840, 2160))
-        assertTrue("size not known yet", PlaybackMode.TOUCH.allows(-1, -1))
-    }
-
-    @Test
     fun qualityPreference_isReadPerMode() {
         val prefs = UserPreferences(touchQuality = VideoQuality.P360, tvQuality = VideoQuality.P1080)
         assertEquals(VideoQuality.P360, prefs.qualityFor(PlaybackMode.TOUCH))

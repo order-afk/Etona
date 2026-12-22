@@ -20,9 +20,15 @@
 1. **ExoPlayer `DefaultLoadControl`:**
    - `minBufferMs = 10_000`, `maxBufferMs = 25_000`, `bufferForPlaybackMs = 2_000`, `bufferForPlaybackAfterRebufferMs = 4_000`.
    - `targetBufferBytes`: `24 MB` (Touch mode), `40 MB` (TV mode).
-2. **Hard Resolution Caps (`TrackSelectionParameters`):**
-   - **Touch Mode:** Hard cap `1280×720` (`Otomatik (Maks. 720p)`, `720p`, `480p`, `360p`). Hide 1080p/4K tracks.
-   - **TV Mode:** Hard cap `1920×1080` (`Otomatik (Maks. 1080p)`, `1080p`, `720p`, `480p`).
+2. **Resolution Limits (`QualityPolicy`, applied through `TrackSelectionParameters`):** tracks above the limit are never selected, and the menus never offer them.
+   - **TV Mode:** fixed cap `1920×1080` (`Otomatik (Maks. 1080p)`, `1080p`, `720p`, `480p`).
+   - **Touch Mode:** the ceiling is the lowest of these, but at least 720p. It is worked out once per process (`DeviceProfile`):
+     - **Screen:** the smallest of 720p, 1080p and 1440p that fills at least 85 % of the height a 16:9 picture gets on the panel.
+     - **Device class:** 1440p only on tablets (smallest width ≥ 600dp) with at least 3.5 GiB RAM, otherwise 1080p. Never 4K.
+     - **Decoder:** what a *hardware* H.264 decoder reports for 50 fps.
+   - **Touch `Otomatik`** goes up to that ceiling, and stays at 720p on low-RAM devices and those with less than 2.5 GiB. It is also held at 720p while the network is metered (mobile data), and for a channel that starts while Android reports low memory. A quality chosen by hand is not held back by either.
+   - **Decoder failure above 720p:** the same stream continues at 720p. After three such failures the process stays at 720p.
+   - The MatePad T8 therefore keeps exactly `Otomatik (Maks. 720p)`, `720p`, `480p`, `360p`.
 3. **Coil Limits:** `MemoryCache` max `10%` of heap; `DiskCache` max `32 MB`.
 4. **Compose & Build:** Enable R8 (`isMinifyEnabled = true`, `isShrinkResources = true`) in `release`. No blur, heavy elevation shadows, or continuous animations on channel cards. Host `PlayerView` as a single stable instance inside `AndroidView` without resetting playback on recomposition.
 
@@ -33,7 +39,7 @@
 - **Manual Override:** Settings → `Arayüz Modu` (`Otomatik` / `Tablet ve Telefon` / `TV Box`).
 
 ### 4.1 Touch UI (`ui/touch` — Phone & Tablet)
-- Launches directly to channel grid (`Favoriler` or category tabs: `Ulusal`, `Haber`, `Belgesel & Yaşam`, `Çocuk`, optional `Harici`).
+- Launches directly to channel grid (`Favoriler` or category tabs: `Ulusal`, `Haber`, `Spor`, `Belgesel & Yaşam`, `Çocuk`, optional `Harici`).
 - Responsive grid: 2 columns (phone), 3 portrait / 4 landscape (tablet).
 - Cards: min `56dp` touch target, clear logo, `18sp` bold channel name, 1-line `Şu an: <title>` EPG text.
 - Fullscreen player (`FLAG_KEEP_SCREEN_ON`, immersive mode): single tap toggles large 4-second auto-hide controls (`Önceki`, `Sonraki`, `Görüntü`, `Kanal Listesi`, `Kalite`, `Favori`, `Geri`).
@@ -63,7 +69,12 @@
 - Keep advanced options (external M3U URL, remote JSON URL, UI mode) isolated inside Settings.
 
 ## 6. Channel Sources, Fallback Engine & EPG
-- **Remote Config:** Fetch `channels.json` from configurable GitHub raw URL on launch; cache locally; fall back to cached file, then bundled `assets/default_channels.json`.
+- **Remote Config:** Fetch `channels.json` from configurable GitHub raw URL on launch; cache locally; fall back to cached file, then bundled `assets/default_channels.json`. The bundled file is a copy of the published list with real addresses (`scripts/sync-channels.sh`), so the first start also works while GitHub is unreachable.
+- **Catching up:** When the app becomes visible or the connection returns, refresh the list if the last download is over 1h old, and the EPG if it is due (timers stand still in standby). After a channel failed on all sources, refresh the list if it is over 10min old; new addresses restart the channel by themselves.
 - **Silent Fallback:** Each channel holds an ordered `streams` list with optional per-stream `userAgent` and `referer` applied via `OkHttpDataSource`. On HTTP 403/404/410, 8s timeout, or `SOURCE_ERROR`, silently advance to the next stream before showing an error.
+  - **Fail fast:** Until the picture appears, any playlist error moves on at once if the channel has another source. Once it plays, Media3's own retries run first, hidden by the buffer.
+  - **Cooldown (`SourceHealth`):** A source that failed while the device was online is tried last for 2min, doubling with each failure up to 30min. It is never excluded, and it is back in its normal place after the cooldown or 10s of stable playback. Kept in memory only.
+  - **Bounded recovery:** With all sources failed, the error stays on screen and the app tries again silently after 15, 30, 60, 120 and 240s, then stops. Not in the background.
+  - **Quick zapping:** Channel steps less than 300ms apart only load the channel on which the user stops.
 - **External M3U (Optional):** Toggleable single M3U URL in Settings. Parse `#EXTINF` (`tvg-name`, `tvg-logo`, `tvg-id`, `group-title`) into an isolated `Harici` category.
 - **EPG (XMLTV):** Stream-parse `.xml` / `.xml.gz` from `epgUrl` using `XmlPullParser` (never load full file into RAM). Persist only the next 24h for active `epgId`s in Room; purge expired entries; refresh silently every 12h; degrade gracefully if unavailable.

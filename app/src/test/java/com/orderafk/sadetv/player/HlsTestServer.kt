@@ -2,6 +2,7 @@ package com.orderafk.sadetv.player
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -35,6 +36,13 @@ internal class HlsTestServer {
     fun status(path: String, code: Int): String = route(path) { MockResponse().setResponseCode(code) }
 
     fun text(path: String, body: String): String = route(path) { MockResponse().setBody(body) }
+
+    /** Answers the first [times] requests for an existing [path] with [code]. */
+    fun failFirst(path: String, times: Int, code: Int): String {
+        val healthy = routes.getValue(path)
+        val left = AtomicInteger(times)
+        return route(path) { if (left.getAndDecrement() > 0) MockResponse().setResponseCode(code) else healthy() }
+    }
 
     /** Accepts the connection but never answers. */
     fun hanging(path: String): String =

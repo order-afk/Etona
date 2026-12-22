@@ -93,7 +93,7 @@ internal fun QuickMenu(
                         MenuEntry(
                             icon = R.drawable.ic_quality,
                             label = stringResource(R.string.quality),
-                            value = stringResource(state.mode.labelFor(state.quality)),
+                            value = state.quality.label(state.policy),
                             modifier = entryFocus(MenuPage.QUALITY),
                             onClick = { open(MenuPage.QUALITY) },
                         )
@@ -129,14 +129,14 @@ internal fun QuickMenu(
                         )
                     }
                     MenuPage.QUALITY -> Choices(
-                        options = state.mode.qualityOptions.map { it to state.mode.labelFor(it) },
+                        options = state.policy.options.map { it to it.label(state.policy) },
                         selected = state.quality,
                         selectedFocus = focus,
                     ) {
                         actions.onSelectQuality(it)
                         page = MenuPage.MAIN
                     }
-                    MenuPage.THEME -> Choices(THEME_OPTIONS, themeMode, focus) {
+                    MenuPage.THEME -> Choices(THEME_OPTIONS.map { (mode, label) -> mode to stringResource(label) }, themeMode, focus) {
                         actions.onThemeMode(it)
                         page = MenuPage.MAIN
                     }
@@ -166,7 +166,7 @@ private fun MenuEntry(
 /** The active option starts with the focus. */
 @Composable
 private fun <T> Choices(
-    options: List<Pair<T, Int>>,
+    options: List<Pair<T, String>>,
     selected: T,
     selectedFocus: FocusRequester,
     onSelect: (T) -> Unit,
@@ -180,6 +180,6 @@ private fun <T> Choices(
                 .then(if (active) Modifier.focusRequester(selectedFocus) else Modifier),
             selected = active,
             role = Role.RadioButton,
-        ) { TvLine(stringResource(label), MaterialTheme.typography.titleMedium) }
+        ) { TvLine(label, MaterialTheme.typography.titleMedium) }
     }
 }

@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -35,6 +36,8 @@ class MainActivity : ComponentActivity() {
                     controller = app.playerController,
                     isTelevision = app.isTelevision(),
                     externalCategoryName = app.getString(R.string.category_external),
+                    connectivity = app.network.connectivity,
+                    touchPolicy = app.touchPolicy,
                 )
             }
         }
@@ -44,6 +47,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
+            LifecycleStartEffect(viewModel) {
+                viewModel.onVisible()
+                onStopOrDispose { }
+            }
             // A blank window for the few milliseconds until the settings are read.
             val state = viewModel.app.collectAsStateWithLifecycle().value ?: return@setContent
             val isDark = state.themeMode.isDark()

@@ -1,82 +1,21 @@
 package com.orderafk.sadetv.player
 
 import android.media.AudioManager
-import android.os.Looper
 import android.os.SystemClock
-import androidx.annotation.OptIn
-import androidx.media3.common.C
-import androidx.media3.common.Format
-import androidx.media3.common.VideoSize
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DecoderCounters
 import com.orderafk.sadetv.data.channels.Channel
 import com.orderafk.sadetv.data.channels.StreamSource
-import com.orderafk.sadetv.data.settings.VideoQuality
-import java.time.Duration
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.SocketPolicy
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 
-/**
- * Drives the real ExoPlayer against a local HLS server. Only decoding is
- * faked. Player time is virtual and advances in [pumpUntil]; the network is real.
- */
-@OptIn(UnstableApi::class)
-@RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w1280dp-h800dp-land-mdpi") // MatePad T8 screen, in pixels
-class SadePlayerControllerTest {
-    @get:Rule val videoDecoder = VideoDecoderRule()
-
-    private val server = HlsTestServer()
-    private val renderers = TestRenderers(RuntimeEnvironment.getApplication())
-    private val connectivity = MutableStateFlow(Connectivity.ONLINE)
-    private val scope = CoroutineScope(Dispatchers.Main.immediate)
-    private val states = mutableListOf<PlaybackState>()
-    private var rebufferingSince = 0L
-    private lateinit var controller: SadePlayerController
-
-    @Before
-    fun setUp() {
-        controller = SadePlayerController(
-            RuntimeEnvironment.getApplication(), OkHttpClient(), connectivity, scope,
-            renderers,
-        )
-        scope.launch {
-            controller.state.collect {
-                states += it
-                if (it is PlaybackState.Rebuffering) rebufferingSince = SystemClock.elapsedRealtime()
-            }
-        }
-    }
-
-    @After
-    fun tearDown() {
-        controller.release()
-        scope.cancel()
-        server.close()
-    }
-
+/** Sources, failures, network and lifecycle. See [PlayerQualityTest] for what is selected. */
+class SadePlayerControllerTest : PlayerTestCase() {
     // ------------------------------------------------------------ Fallback
 
     @Test
@@ -168,6 +107,135 @@ class SadePlayerControllerTest {
         awaitPlaying()
     }
 
+    @Test
+    fun serverErrorOnThePlaylist_switchesAtOnceIfThereIsABackup() {
+        val startedAt = SystemClock.elapsedRealtime()
+        controller.play(channel(server.status("/a.m3u8", 502), server.audio("ok")))
+        awaitPlaying()
+        assertTrue("after ${elapsedSince(startedAt)} ms", elapsedSince(startedAt) < 1_000)
+        assertEquals(1, server.paths().count { it == "/a.m3u8" })
+    }
+
+    @Test
+    fun serverErrorOnTheOnlyPlaylist_isRetriedInPlace() {
+        val only = server.audio("only")
+        server.failFirst("/only.m3u8", times = 2, code = 502)
+        controller.play(channel(only))
+        awaitPlaying()
+        assertTrue(states.none { it is PlaybackState.Retrying })
+    }
+
+    @Test
+    fun missingSegmentDuringPlayback_isRetriedInsteadOfDroppingTheStream() {
+        val good = server.audio("good")
+        server.failFirst("/good/9.aac", times = 2, code = 404) // Loaded while the first segments play.
+        controller.play(channel(good, server.audio("backup")))
+        awaitPlaying()
+        pump(45_000, stepMs = 50)
+        assertTrue("$states", states.none { it is PlaybackState.Retrying })
+        assertFalse(server.paths().contains("/backup.m3u8"))
+    }
+
+    // ------------------------------------------------------- Source health
+
+    @Test
+    fun failedSource_isSkippedUntilItsCooldownEnds() {
+        val channel = channel(server.status("/a.m3u8", 404), server.audio("b"))
+        fun startsWith() = server.paths().filter { it.endsWith(".m3u8") }.also { server.requests.clear() }
+
+        controller.play(channel)
+        awaitPlaying()
+        assertEquals(listOf("/a.m3u8", "/b.m3u8"), startsWith())
+        controller.retry()
+        awaitPlaying()
+        assertEquals("The backup starts right away", listOf("/b.m3u8"), startsWith())
+
+        server.audio("a") // The preferred source recovers.
+        controller.stop()
+        pump(SourceHealth.FIRST_COOLDOWN_MS, stepMs = 1_000)
+        controller.play(channel)
+        awaitPlaying()
+        assertEquals("Back to the preferred one", listOf("/a.m3u8"), startsWith())
+    }
+
+    @Test
+    fun unconfirmedConnection_doesNotBlameTheSource() {
+        connectivity.value = Connectivity.UNVERIFIED
+        controller.play(channel(server.status("/a.m3u8", 404), server.audio("b")))
+        awaitPlaying()
+        connectivity.value = Connectivity.ONLINE
+        server.audio("a")
+        server.requests.clear()
+        controller.retry()
+        awaitPlaying()
+        assertEquals("/a.m3u8", server.paths().first())
+    }
+
+    // -------------------------------------------------- Automatic recovery
+
+    @Test
+    fun allStreamsFailed_recoversByItselfWithoutTouchingTheScreen() {
+        controller.play(channel(server.status("/a.m3u8", 404)))
+        val failed = awaitFailed()
+        states.clear()
+        server.audio("a")
+        awaitPlaying()
+        assertEquals("No flicker, no lost focus", listOf(PlaybackState.Playing(failed.channel)), states)
+    }
+
+    @Test
+    fun automaticRecovery_isBoundedAndStopsInTheBackground() {
+        fun attempts() = server.paths().count { it == "/a.m3u8" }
+        controller.play(channel(server.status("/a.m3u8", 404)))
+        awaitFailed()
+        pump(60 * 60_000, stepMs = 1_000)
+        assertEquals(1 + SadePlayerController.RECOVERY_DELAYS_MS.size, attempts())
+        assertTrue(controller.state.value is PlaybackState.Failed)
+
+        controller.retry()
+        awaitFailed()
+        val before = attempts()
+        controller.onBackground()
+        pump(60 * 60_000, stepMs = 1_000)
+        assertEquals(before, attempts())
+    }
+
+    @Test
+    fun channelWithoutStreams_isNotRetried() {
+        controller.play(channel())
+        pump(60 * 60_000, stepMs = 1_000)
+        assertNull(controller.player.value)
+    }
+
+    // ------------------------------------------------------------- Zapping
+
+    @Test
+    fun rapidZapping_loadsOnlyTheFirstAndTheLastChannel() {
+        val channels = List(12) { channel(server.audio("c$it"), id = "c$it") }
+        controller.play(channels[0], channels)
+        awaitPlaying()
+        server.requests.clear()
+        repeat(10) {
+            controller.next()
+            assertEquals("Shown at once", "c${it + 1}", controller.state.value.channel?.id)
+            pump(100)
+        }
+        awaitPlaying()
+        assertEquals(PlaybackState.Playing(channels[10]), controller.state.value)
+        assertEquals(listOf("/c1.m3u8", "/c10.m3u8"), server.paths().filter { it.endsWith(".m3u8") })
+    }
+
+    @Test
+    fun singleZap_loadsWithoutDelay() {
+        val channels = List(3) { channel(server.audio("c$it"), id = "c$it") }
+        controller.play(channels[0], channels)
+        awaitPlaying()
+        pump(1_000)
+        controller.next()
+        assertEquals("In the same call", 1, controller.player.value!!.mediaItemCount)
+        assertTrue(controller.player.value!!.currentMediaItem!!.localConfiguration!!.uri.toString().endsWith("c1.m3u8"))
+    }
+
     // ------------------------------------------------------------- Timeout
 
     @Test
@@ -247,89 +315,7 @@ class SadePlayerControllerTest {
         assertTrue(segments.all { it.getHeader("User-Agent") == "UA" && it.getHeader("Referer") == "https://r/" })
     }
 
-    // ------------------------------------------------------- Resolution cap
-
-    @Test
-    fun touchMode_neverRequestsAbove720p() {
-        controller.play(channel(server.video("v", 360, 480, 720, 1080, 2160)))
-        val selected = awaitSelectedHeights()
-        assertEquals(setOf(360, 480, 720), selected)
-        pump(3_000)
-        assertFalse(server.paths().any { it.contains("1080") || it.contains("2160") })
-    }
-
-    @Test
-    @Config(qualifiers = TV_SCREEN)
-    fun tvMode_neverRequestsAbove1080p() {
-        controller.configure(PlaybackMode.TV, VideoQuality.AUTO)
-        controller.play(channel(server.video("v", 480, 720, 1080, 2160)))
-        assertEquals(setOf(480, 720, 1080), awaitSelectedHeights())
-        pump(3_000)
-        assertFalse(server.paths().any { it.contains("2160") })
-    }
-
-    @Test
-    fun touchMode_playsSingleOversizedRungAsLastResort() {
-        controller.play(channel(server.video("big", 1080), server.audio("backup")))
-        assertEquals(setOf(1080), awaitSelectedHeights())
-        assertFalse("not treated as a failure", server.paths().contains("/backup.m3u8"))
-
-        // The exception ends with that stream: the next one is capped again.
-        controller.play(channel(server.video("multi", 720, 1080), id = "multi"))
-        pumpUntil("720p") { selectedHeights() == setOf(720) }
-    }
-
-    @Test
-    fun touchMode_picksTheSmallestOfSeveralOversizedRungs() {
-        controller.configure(PlaybackMode.TOUCH, VideoQuality.P480)
-        controller.play(channel(server.video("big", 2160, 1080, 1440)))
-        assertEquals(setOf(1080), awaitSelectedHeights())
-    }
-
-    @Test
-    fun undeclaredResolution_stepsDownOnlyIfThereIsALowerRung() {
-        controller.play(channel(server.undeclaredVideo("v", 1_000_000, 5_000_000), server.audio("backup")))
-        pumpUntil("both rungs") { selectedBitrates() == setOf(1_000_000, 5_000_000) }
-        reportDecodedSize(bitrate = 5_000_000, width = 1920, height = 1080)
-        pumpUntil("lower rung") { selectedBitrates() == setOf(1_000_000) }
-        // Even the lowest rung is 1080p: play it rather than fail.
-        reportDecodedSize(bitrate = 1_000_000, width = 1920, height = 1088)
-        pump(1_000)
-        assertEquals(setOf(1_000_000), selectedBitrates())
-        assertFalse(server.paths().contains("/backup.m3u8"))
-    }
-
-    @Test
-    @Config(qualifiers = TV_SCREEN)
-    fun cap_holdsWhenTheHighestQualityIsListedFirst() {
-        controller.play(channel(server.video("touch", 2160, 1080, 720, 480)))
-        awaitSelectedHeights()
-        pump(3_000)
-        controller.configure(PlaybackMode.TV, VideoQuality.AUTO)
-        controller.play(channel(server.video("tv", 2160, 1080, 720), id = "tv"))
-        pumpUntil("tv selected") { 1080 in selectedHeights() }
-        pump(3_000)
-        val videos = server.paths().filter { it.endsWith(".ts") }
-        assertTrue("$videos", videos.none { "2160" in it || it.startsWith("/touch/1080") })
-    }
-
-    @Test
-    @Config(qualifiers = TV_SCREEN)
-    fun tvMode_playsSingleOversizedRungAsLastResort() {
-        controller.configure(PlaybackMode.TV, VideoQuality.AUTO)
-        controller.play(channel(server.video("uhd", 2160), server.audio("backup")))
-        assertEquals(setOf(2160), awaitSelectedHeights())
-        assertFalse("not treated as a failure", server.paths().contains("/backup.m3u8"))
-
-        // The exception ends with that stream: the next one is capped again.
-        controller.play(channel(server.video("multi", 1080, 2160), id = "multi"))
-        pumpUntil("1080p") { selectedHeights() == setOf(1080) }
-        assertFalse(server.paths().contains("/multi/2160.m3u8"))
-
-        // With several oversized rungs it is the smallest one.
-        controller.play(channel(server.video("big", 2160, 1440), id = "big"))
-        pumpUntil("1440p") { selectedHeights() == setOf(1440) }
-    }
+    // -------------------------------------------------------- List updates
 
     @Test
     fun updatedList_restartsFailedChannelWithItsNewAddress() {
@@ -363,60 +349,6 @@ class SadePlayerControllerTest {
         controller.previous()
         awaitPlaying()
         assertTrue(server.paths().contains("/a2.m3u8"))
-    }
-
-    @Test
-    fun manualQuality_pinsThatRungAndSwitchesInPlace() {
-        controller.play(channel(server.video("v", 360, 480, 720)))
-        awaitSelectedHeights()
-        val player = controller.player.value
-        controller.configure(PlaybackMode.TOUCH, VideoQuality.P480)
-        pumpUntil("480p") { selectedHeights() == setOf(480) }
-        assertSame(player, controller.player.value)
-    }
-
-    @Test
-    @Config(qualifiers = "w320dp-h470dp-mdpi")
-    fun smallScreen_limitsAutomaticButNotManualQuality() {
-        controller.play(channel(server.video("v", 360, 720)))
-        assertEquals(setOf(360), awaitSelectedHeights())
-        controller.configure(PlaybackMode.TOUCH, VideoQuality.P720)
-        pumpUntil("720p") { selectedHeights() == setOf(720) }
-    }
-
-    @Test
-    fun manualQuality_missingFromStream_usesTheClosestOne() {
-        controller.configure(PlaybackMode.TOUCH, VideoQuality.P360)
-        controller.play(channel(server.video("high", 576, 720, 1080)))
-        assertEquals("Lowest rung above the choice", setOf(576), awaitSelectedHeights())
-
-        controller.configure(PlaybackMode.TOUCH, VideoQuality.P720)
-        controller.play(channel(server.video("low", 360, 480), id = "low"))
-        pumpUntil("480p") { selectedHeights() == setOf(480) }
-    }
-
-    @Test
-    fun configure_rejectsQualityOutsideTheMode() {
-        assertThrows(IllegalArgumentException::class.java) {
-            controller.configure(PlaybackMode.TOUCH, VideoQuality.P1080)
-        }
-    }
-
-    @Test
-    @Config(qualifiers = TV_SCREEN)
-    fun modeSwitch_rebuildsThePlayerAndResumesTheChannel() {
-        val channel = channel(server.video("v", 720, 1080))
-        controller.play(channel)
-        assertEquals(setOf(720), awaitSelectedHeights())
-        val touchPlayer = controller.player.value
-
-        controller.configure(PlaybackMode.TV, VideoQuality.AUTO)
-        assertNotSame(touchPlayer, controller.player.value)
-        assertEquals(channel, controller.state.value.channel)
-        assertEquals(setOf(720, 1080), awaitSelectedHeights())
-
-        controller.configure(PlaybackMode.TOUCH, VideoQuality.AUTO)
-        assertEquals(setOf(720), awaitSelectedHeights())
     }
 
     // ------------------------------------------------- Network & lifecycle
@@ -498,71 +430,5 @@ class SadePlayerControllerTest {
         controller.play(channel.copy())
         pump(1_000)
         assertEquals(1, server.paths().count { it == "/ok.m3u8" })
-    }
-
-    // ------------------------------------------------------------- Helpers
-
-    private fun channel(vararg urls: String, id: String = "x") =
-        Channel(id, id.uppercase(), "c", streams = urls.map { StreamSource(it) })
-
-    private fun awaitPlaying() = pumpUntil("playing") { controller.state.value is PlaybackState.Playing }
-
-    private fun awaitFailed(): PlaybackState.Failed {
-        pumpUntil("failed") { controller.state.value is PlaybackState.Failed }
-        return controller.state.value as PlaybackState.Failed
-    }
-
-    private fun selectedHeights(): Set<Int> = controller.player.value?.currentTracks?.groups.orEmpty()
-        .filter { it.type == C.TRACK_TYPE_VIDEO }
-        .flatMap { group ->
-            (0 until group.length).filter(group::isTrackSelected).map { group.getTrackFormat(it).height }
-        }
-        .toSet()
-
-    private fun selectedBitrates(): Set<Int> = controller.player.value?.currentTracks?.groups.orEmpty()
-        .filter { it.type == C.TRACK_TYPE_VIDEO }
-        .flatMap { group ->
-            (0 until group.length).filter(group::isTrackSelected).map { group.getTrackFormat(it).bitrate }
-        }
-        .toSet()
-
-    /** Plays the part of the video decoder, which does not run under Robolectric. */
-    private fun reportDecodedSize(bitrate: Int, width: Int, height: Int) {
-        val events = renderers.videoEvents!!
-        events.onVideoEnabled(DecoderCounters())
-        events.onVideoInputFormatChanged(Format.Builder().setAverageBitrate(bitrate).build(), null)
-        events.onVideoSizeChanged(VideoSize(width, height))
-    }
-
-    private fun awaitSelectedHeights(): Set<Int> {
-        pumpUntil("video selected") { selectedHeights().isNotEmpty() }
-        return selectedHeights()
-    }
-
-    private fun elapsedSince(start: Long) = SystemClock.elapsedRealtime() - start
-
-    private fun pump(virtualMs: Long, stepMs: Long = 20) {
-        val end = SystemClock.elapsedRealtime() + virtualMs
-        while (SystemClock.elapsedRealtime() < end) step(stepMs)
-    }
-
-    private fun pumpUntil(what: String, condition: () -> Boolean) {
-        val deadline = SystemClock.elapsedRealtime() + 60_000
-        while (!condition()) {
-            if (SystemClock.elapsedRealtime() > deadline) {
-                throw AssertionError("Not reached: $what; states=$states; requests=${server.paths()}")
-            }
-            step(20)
-        }
-    }
-
-    /** Lets virtual time pass, plus a little real time for the loader threads. */
-    private fun step(ms: Long) {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
-        Thread.sleep(2)
-    }
-
-    private companion object {
-        const val TV_SCREEN = "w1920dp-h1080dp-land-television-mdpi"
     }
 }

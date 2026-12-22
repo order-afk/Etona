@@ -99,10 +99,6 @@
     <string name="aspect_fill">Esnet</string>
 
     <!-- Video quality -->
-    <string name="quality_auto_touch">Otomatik (Maks. 720p)</string>
-    <string name="quality_auto_tv">Otomatik (Maks. 1080p)</string>
-    <string name="quality_1080" translatable="false">1080p</string>
-    <string name="quality_720" translatable="false">720p</string>
-    <string name="quality_480" translatable="false">480p</string>
-    <string name="quality_360" translatable="false">360p</string>
+    <string name="quality_auto">Otomatik (Maks. %1$dp)</string>
+    <string name="quality_height" translatable="false">%1$dp</string>
 </resources>

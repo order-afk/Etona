@@ -149,15 +149,12 @@ internal fun PlayerScreen(state: PlayerUiState, actions: PlayerActions, video: @
             }
             Panel.QUALITY -> SidePanel(stringResource(R.string.quality), onClose = { panel = null }) {
                 Column {
-                    for (option in state.mode.qualityOptions) {
+                    for (option in state.policy.options) {
                         PanelRow(selected = option == state.quality, onClick = {
                             panel = null
                             actions.onSelectQuality(option)
                         }) {
-                            Text(
-                                stringResource(state.mode.labelFor(option)),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
+                            Text(option.label(state.policy), style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }

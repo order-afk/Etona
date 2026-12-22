@@ -17,9 +17,12 @@ import com.orderafk.sadetv.data.settings.UiMode
 import com.orderafk.sadetv.data.settings.UserPreferences
 import com.orderafk.sadetv.data.settings.UserPreferencesRepository
 import com.orderafk.sadetv.data.settings.VideoQuality
+import com.orderafk.sadetv.player.Connectivity
+import com.orderafk.sadetv.player.FailureReason
 import com.orderafk.sadetv.player.PlaybackAction
 import com.orderafk.sadetv.player.PlaybackMode
 import com.orderafk.sadetv.player.PlaybackState
+import com.orderafk.sadetv.player.QualityPolicy
 import com.orderafk.sadetv.player.SadePlayerController
 import com.orderafk.sadetv.player.qualityFor
 import kotlinx.coroutines.CoroutineDispatcher
@@ -30,10 +33,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -44,6 +49,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Shared by the Touch and TV UIs. Exposes immutable state, one flow per screen. */
@@ -56,6 +62,9 @@ class MainViewModel(
     private val controller: SadePlayerController,
     private val isTelevision: Boolean,
     private val externalCategoryName: String,
+    private val connectivity: StateFlow<Connectivity> = MutableStateFlow(Connectivity.ONLINE),
+    /** Known shortly after the start; until then the basic one applies. */
+    private val touchPolicy: StateFlow<QualityPolicy> = MutableStateFlow(QualityPolicy.TOUCH_BASIC),
     private val clock: () -> Long = System::currentTimeMillis,
     /** Building the channel models can mean thousands of M3U entries. */
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -76,6 +85,8 @@ class MainViewModel(
     private val selectedCategory = MutableStateFlow(FAVORITES_CATEGORY_ID)
     private val playlist = MutableStateFlow<List<Channel>>(emptyList())
     private val messages = MutableStateFlow(Messages())
+    private val catchingUp = Mutex()
+    private var listRefreshedAt: Long? = null
 
     /** Built-in channels plus the external ones in their own category. */
     private val catalog: StateFlow<ChannelConfig?> =
@@ -95,14 +106,21 @@ class MainViewModel(
             emit(now)
             delay(MINUTE_MILLIS - Math.floorMod(now, MINUTE_MILLIS))
         }
-    }.flatMapLatest(epgRepository::observeNowAndNext).distinctUntilChanged()
+    }.flatMapLatest { now ->
+        // A damaged database costs the program texts, never the channels.
+        epgRepository.observeNowAndNext(now).catch { emit(emptyMap()) }
+    }.distinctUntilChanged()
+
+    /** Search keys are the expensive part of a model, so they follow the catalog, not the clock. */
+    private val searchableCatalog: Flow<Pair<ChannelConfig, Map<String, String>>> =
+        catalog.filterNotNull().map { config -> config to config.channels.associate { it.id to searchKey(it.name) } }
 
     private val channelModels: StateFlow<Map<String, ChannelUi>> =
         combine(
-            catalog.filterNotNull(),
+            searchableCatalog,
             prefs.filterNotNull().distinctUntilChangedBy { it.customFavorites },
             epg,
-        ) { config, prefs, programs ->
+        ) { (config, searchKeys), prefs, programs ->
             val favorites = prefs.favoriteIds(config.channels)
             config.channels.associate { channel ->
                 val program = channel.epgId?.trim()?.let(programs::get)
@@ -113,6 +131,7 @@ class MainViewModel(
                     now = program?.now,
                     next = program?.next,
                     isFavorite = channel.id in favorites,
+                    searchKey = searchKeys.getValue(channel.id),
                 )
             }
         }.flowOn(computeDispatcher).whileUiActive(emptyMap())
@@ -135,17 +154,26 @@ class MainViewModel(
             )
         }.flowOn(computeDispatcher).whileUiActive(HomeUiState())
 
+    private data class Lineup(val models: Map<String, ChannelUi>, val playlist: List<ChannelUi>)
+
+    /** Apart from [player], so that a change of the playback state does not walk through the playlist. */
+    private val lineup: Flow<Lineup> =
+        combine(channelModels, playlist) { models, list -> Lineup(models, list.map { models[it.id] ?: it.toUi() }) }
+            .flowOn(computeDispatcher)
+
     val player: StateFlow<PlayerUiState> =
-        combine(controller.state, channelModels, playlist, prefs.filterNotNull()) { state, models, list, prefs ->
+        combine(controller.state, lineup, prefs.filterNotNull(), touchPolicy) { state, lineup, prefs, touchPolicy ->
             val mode = resolveMode(prefs.uiMode, isTelevision)
+            val policy = if (mode == PlaybackMode.TV) QualityPolicy.TV else touchPolicy
             PlayerUiState(
                 playback = state,
                 // A channel can vanish from the catalog while it is playing.
-                channel = state.channel?.let { models[it.id] ?: it.toUi() },
-                playlist = list.map { models[it.id] ?: it.toUi() },
+                channel = state.channel?.let { lineup.models[it.id] ?: it.toUi() },
+                playlist = lineup.playlist,
                 mode = mode,
-                quality = prefs.qualityFor(mode),
+                quality = policy.offered(prefs.qualityFor(mode)),
                 aspectMode = prefs.aspectMode,
+                policy = policy,
             )
         }.whileUiActive(PlayerUiState())
 
@@ -167,7 +195,14 @@ class MainViewModel(
     init {
         viewModelScope.launch {
             channelRepository.loadLocal() // Instant list, then the network.
-            channelRepository.refresh()
+            catchUp()
+        }
+        // A TV box is often up before its Wi-Fi.
+        viewModelScope.launch { connectivity.filter { it != Connectivity.OFFLINE }.collect { catchUp() } }
+        viewModelScope.launch {
+            // The broadcaster may have moved; the player restarts by itself on new addresses.
+            controller.state.filter { (it as? PlaybackState.Failed)?.reason == FailureReason.ALL_STREAMS_FAILED }
+                .collect { catchUp(LIST_MAX_AGE_ON_FAILURE_MILLIS) }
         }
         viewModelScope.launch { keepPlayerConfigured() }
         viewModelScope.launch { keepExternalPlaylistLoaded() }
@@ -304,7 +339,7 @@ class MainViewModel(
         if (messages.value.refresh == RefreshStatus.RUNNING) return
         messages.update { it.copy(refresh = RefreshStatus.RUNNING) }
         viewModelScope.launch {
-            val updated = channelRepository.refresh().source == ConfigSource.REMOTE
+            val updated = refreshList()
             messages.update {
                 it.copy(refresh = if (updated) RefreshStatus.UPDATED else RefreshStatus.FAILED)
             }
@@ -347,11 +382,39 @@ class MainViewModel(
 
     // ---------------------------------------------------------- Background
 
+    /** The app came to the front, maybe after a night in standby, in which no timer ran. */
+    fun onVisible() {
+        viewModelScope.launch { catchUp() }
+    }
+
+    /** Refreshes whatever is out of date. Costs nothing if everything is recent. */
+    private suspend fun catchUp(listMaxAge: Long = LIST_MAX_AGE_MILLIS) {
+        // Several reasons can come at once, as at the start; one run is enough for all.
+        if (catchingUp.tryLock()) {
+            try {
+                // A negative age means the clock was wrong back then.
+                val age = listRefreshedAt?.let { clock() - it }
+                if (age == null || age !in 0 until listMaxAge) refreshList()
+            } finally {
+                catchingUp.unlock()
+            }
+        }
+        catalog.value?.let { epgRepository.refreshIfNeeded(it.epgUrl, it.activeEpgIds()) }
+    }
+
+    /** Returns whether the server answered; if not, the list on disk stays. */
+    private suspend fun refreshList(): Boolean {
+        val updated = channelRepository.refresh().source == ConfigSource.REMOTE
+        if (updated) listRefreshedAt = clock()
+        return updated
+    }
+
     private suspend fun keepPlayerConfigured() {
-        prefs.filterNotNull()
-            .map { prefs -> resolveMode(prefs.uiMode, isTelevision).let { it to prefs.qualityFor(it) } }
-            .distinctUntilChanged()
-            .collect { (mode, quality) -> controller.configure(mode, quality) }
+        combine(prefs.filterNotNull(), touchPolicy) { prefs, touchPolicy ->
+            val mode = resolveMode(prefs.uiMode, isTelevision)
+            val policy = if (mode == PlaybackMode.TV) QualityPolicy.TV else touchPolicy
+            Triple(mode, policy.offered(prefs.qualityFor(mode)), policy)
+        }.distinctUntilChanged().collect { (mode, quality, policy) -> controller.configure(mode, quality, policy) }
     }
 
     private suspend fun keepExternalPlaylistLoaded() {
@@ -399,6 +462,10 @@ class MainViewModel(
     private companion object {
         const val MINUTE_MILLIS = 60_000L
         const val EPG_CHECK_MILLIS = 60 * MINUTE_MILLIS
+
+        /** An unchanged list costs one small request (ETag). */
+        const val LIST_MAX_AGE_MILLIS = 60 * MINUTE_MILLIS
+        const val LIST_MAX_AGE_ON_FAILURE_MILLIS = 10 * MINUTE_MILLIS
         const val EXTERNAL_WAIT_MILLIS = 10_000L
     }
 }

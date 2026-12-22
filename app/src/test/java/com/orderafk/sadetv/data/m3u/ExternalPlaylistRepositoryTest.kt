@@ -17,7 +17,7 @@ class ExternalPlaylistRepositoryTest {
     private val server = MockWebServer()
     private var url: String? = null
     private val repository by lazy {
-        ExternalPlaylistRepository(OkHttpClient(), folder.root, activeUrl = { url })
+        ExternalPlaylistRepository(::OkHttpClient, folder.root, activeUrl = { url })
     }
 
     @Before fun setUp() = server.start()

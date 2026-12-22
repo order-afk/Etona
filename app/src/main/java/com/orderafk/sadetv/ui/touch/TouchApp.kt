@@ -1,5 +1,6 @@
 package com.orderafk.sadetv.ui.touch
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ fun TouchApp(viewModel: MainViewModel, controller: SadePlayerController, isDarkT
         when (screen) {
             Screen.HOME -> {
                 val state by viewModel.home.collectAsStateWithLifecycle()
+                ReportDrawnWhen { !state.isLoading }
                 HomeScreen(
                     state = state,
                     isDarkTheme = isDarkTheme,

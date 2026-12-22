@@ -11,31 +11,18 @@ import org.junit.Test
 class ChannelConfigParserTest {
 
     @Test
-    fun bundledAsset_hasTheSpecifiedChannelsInOrder() {
+    fun bundledAsset_isAUsableChannelList() {
         // Unit tests run with the module directory as working directory.
-        val text = File("src/main/assets/default_channels.json").readText()
-        val config = ChannelConfigParser.parse(text)
+        val config = ChannelConfigParser.parse(File("src/main/assets/default_channels.json").readText())
 
-        val expected = mapOf(
-            "ulusal" to listOf(
-                "TRT 1", "ATV", "Show TV", "Kanal D", "Star TV", "NOW", "TV8", "Kanal 7",
-                "360 TV", "Beyaz TV", "Teve2",
-            ),
-            "haber" to listOf(
-                "NTV", "TRT Haber", "CNN Türk", "Habertürk", "Halk TV", "Sözcü TV", "A Haber", "TV100",
-            ),
-            "belgesel" to listOf("TLC", "DMAX", "TRT Belgesel", "TRT 2", "TRT Müzik"),
-            "cocuk" to listOf("TRT Çocuk", "Minika Çocuk", "MinikaGO"),
-        )
-        assertEquals(expected.keys.toList(), config.categories.map { it.id })
-        assertEquals(expected, config.channels.groupBy({ it.categoryId }, { it.name }))
-        assertEquals((1..27).toList(), config.channels.map { it.order })
-        assertEquals(27, config.activeEpgIds().size)
-
-        val firstFavorite = config.channels.first { it.isDefaultFavorite }
-        assertEquals("TRT 1", firstFavorite.name)
-        assertEquals(1, firstFavorite.order)
-        assertTrue(config.channels.all { it.streams.isNotEmpty() })
+        assertEquals(listOf("ulusal", "haber", "spor", "belgesel", "cocuk"), config.categories.map { it.id })
+        assertEquals("No empty tab", config.categories.map { it.id }.toSet(), config.channels.map { it.categoryId }.toSet())
+        assertTrue("${config.channels.size} channels", config.channels.size >= 40)
+        assertEquals(config.channels.sortedBy { it.order }, config.channels)
+        // Run scripts/sync-channels.sh if this fails; it copies the published list.
+        assertEquals(emptyList<String>(), config.channels.filter { it.playableStreams.isEmpty() }.map { it.name })
+        assertTrue(!config.epgUrl.isNullOrBlank() && config.activeEpgIds().size >= 30)
+        assertEquals("What a TV shows on its very first start", "TRT 1", config.channels.first { it.isDefaultFavorite }.name)
     }
 
     @Test

@@ -44,6 +44,7 @@ import com.orderafk.sadetv.data.settings.VideoQuality
 import com.orderafk.sadetv.player.FailureReason
 import com.orderafk.sadetv.player.PlaybackAction
 import com.orderafk.sadetv.player.PlaybackMode
+import com.orderafk.sadetv.player.QualityPolicy
 import com.orderafk.sadetv.player.PlaybackState
 import com.orderafk.sadetv.ui.CategoryUi
 import com.orderafk.sadetv.ui.ChannelUi
@@ -716,6 +717,7 @@ class TvScreensTest {
             TvPlayerScreen(
                 state = PlayerUiState(
                     playback, channel.copy(isFavorite = current in favorites), national, PlaybackMode.TV, quality, aspect,
+                    QualityPolicy.TV,
                 ),
                 home = HomeUiState(false, CATEGORIES, category, visible, all),
                 themeMode = theme,

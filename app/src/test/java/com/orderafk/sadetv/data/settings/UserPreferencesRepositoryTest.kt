@@ -153,15 +153,17 @@ class UserPreferencesRepositoryTest {
     }
 
     @Test
-    fun quality_respectsTheHardCapPerMode() = runBlocking<Unit> {
+    fun quality_outsideTheTvOptionsIsRefused_andUnknownValuesAreIgnored() = runBlocking<Unit> {
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { repository.setTouchQuality(VideoQuality.P1080) }
+            runBlocking { repository.setTvQuality(VideoQuality.P1440) }
         }
         store.edit {
-            it[UserPreferencesRepository.Keys.TOUCH_QUALITY] = "P1080"
+            it[UserPreferencesRepository.Keys.TOUCH_QUALITY] = "P4320"
+            it[UserPreferencesRepository.Keys.TV_QUALITY] = "P360"
             it[UserPreferencesRepository.Keys.THEME_MODE] = "REMOVED_MODE"
         }
         assertEquals(VideoQuality.AUTO, current().touchQuality)
+        assertEquals(VideoQuality.AUTO, current().tvQuality)
         assertEquals(ThemeMode.SYSTEM, current().themeMode)
     }
 }
