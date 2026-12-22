@@ -4,7 +4,7 @@
 **Etona** is a lightweight, ad-free, zero-GMS native Android IPTV app for elderly/family use, shipping Touch (phone/tablet) and TV Box (D-pad) UIs in a single APK.
 
 - **App Name:** Etona | **Application ID:** `app.etona` | **Code namespace:** `com.orderafk.sadetv` (from the former name, kept on purpose)
-- **SDK:** `minSdk = 26`, `targetSdk = 35`, `compileSdk = 35`
+- **SDK:** `minSdk = 26`, `targetSdk = 35`, `compileSdk = 37.2` (only the APIs to build against; the libraries require it)
 - **Primary Devices:**
   1. **Huawei MatePad T8:** Android 10 (API 29), EMUI 10, no GMS, no GPS, MT8768, **2 GB RAM**, 800×1280.
   2. **Next Start Pro 4K (2nd Gen):** Android 12 Google TV (API 31), RTD1325, **2 GB RAM**, Google G10 remote (D-Pad, OK, Back, Volume — no number pad or dedicated CH +/-).

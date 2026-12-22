@@ -16,6 +16,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Gradle gives up on a busy Maven repository (HTTP 429) after about 2 seconds and
+# then reports the plugin or dependency as "not found". This waits about a minute.
+env:
+  GRADLE_OPTS: >-
+    -Dorg.gradle.internal.repository.max.tentatives=7
+    -Dorg.gradle.internal.repository.initial.backoff=1000
+
 jobs:
   qa-gate:
     name: QA gate
@@ -31,20 +38,46 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # "basic" is the open source cache. The default one is proprietary and only a
-      # free preview for private repositories.
+      # Not the cache of setup-gradle: its "basic" one starts empty after every
+      # dependency change and also keeps the half-empty cache of a failed build.
+      # (Its default one is proprietary and only a free preview for private repositories.)
+      - name: Restore the Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # Checks the wrapper and writes the job summary.
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-provider: basic
+          cache-provider: external
 
       - name: Run QA gate
         run: ./scripts/qa-gate.sh
 
-      - name: Upload lint report
+      # Only complete caches, and only from main, where every branch and tag can read them.
+      - name: Save the Gradle cache
+        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+      - name: Check the Maven repositories
+        if: failure()
+        run: ./.github/scripts/repository-status.sh
+
+      - name: Upload test and lint reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: lint-results-debug
-          path: app/build/reports/lint-results-debug.html
+          name: reports
+          path: app/build/reports/
           if-no-files-found: ignore
           retention-days: 7

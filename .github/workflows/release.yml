@@ -21,6 +21,10 @@ concurrency:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
+  # As in ci.yml: wait about a minute for a busy Maven repository (HTTP 429).
+  GRADLE_OPTS: >-
+    -Dorg.gradle.internal.repository.max.tentatives=7
+    -Dorg.gradle.internal.repository.initial.backoff=1000
 
 jobs:
   plan:
@@ -106,14 +110,37 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # "basic" is the open source cache. The default one is proprietary and only a
-      # free preview for private repositories.
+      # Saved by the CI on main, only read here.
+      - name: Restore the Gradle cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # Checks the wrapper and writes the job summary.
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-provider: basic
+          cache-provider: external
 
       - name: Run QA gate
+        id: gate
         run: ./scripts/qa-gate.sh
+
+      - name: Check the Maven repositories
+        if: failure() && steps.gate.outcome == 'failure'
+        run: ./.github/scripts/repository-status.sh
+
+      - name: Upload test and lint reports
+        if: failure() && steps.gate.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Etona-${{ env.TAG }}-reports
+          path: app/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7
 
       # Gradle builds unsigned here and never sees the key. The passwords reach
       # apksigner through the environment, not the command line.
