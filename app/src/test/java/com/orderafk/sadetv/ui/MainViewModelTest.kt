@@ -24,6 +24,7 @@ import com.orderafk.sadetv.player.HlsTestServer
 import com.orderafk.sadetv.player.PlaybackAction
 import com.orderafk.sadetv.player.PlaybackMode
 import com.orderafk.sadetv.player.PlaybackState
+import com.orderafk.sadetv.player.QualityPolicy
 import com.orderafk.sadetv.player.SadePlayerController
 import com.orderafk.sadetv.player.TestRenderers
 import com.orderafk.sadetv.player.VideoDecoderRule
@@ -77,6 +78,8 @@ class MainViewModelTest {
     private val storeScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val viewModels = ViewModelStore()
 
+    private val connectivity = MutableStateFlow(Connectivity.ONLINE)
+    private val touchPolicy = MutableStateFlow(QualityPolicy.TOUCH_BASIC)
     private var now = Instant.parse("2026-12-21T12:00:00Z").toEpochMilli()
     /** Null makes the remote list fail. */
     @Volatile private var remoteConfig: String? = null
@@ -112,7 +115,7 @@ class MainViewModelTest {
         }
         preferences = UserPreferencesRepository(store)
         controller = SadePlayerController(
-            app, client, MutableStateFlow(Connectivity.ONLINE), scope, TestRenderers(app),
+            app, { client }, connectivity, MutableStateFlow(false), scope, TestRenderers(app),
         )
     }
 
@@ -156,6 +159,23 @@ class MainViewModelTest {
         model.setQuality(VideoQuality.P1080)
         await("stored") { stored().tvQuality == VideoQuality.P1080 }
         assertEquals(VideoQuality.P480, stored().touchQuality)
+    }
+
+    @Test
+    fun quality_storedChoiceAppliesOnlyWhereTheDeviceOffersIt() {
+        start()
+        model.setQuality(VideoQuality.P1080)
+        await("stored") { stored().touchQuality == VideoQuality.P1080 }
+        assertEquals("Not offered here", VideoQuality.AUTO, model.player.value.quality)
+        assertEquals(VideoQuality.AUTO, controller.quality)
+
+        touchPolicy.value = QualityPolicy.touch(maxHeight = 1080, autoMaxHeight = 1080)
+        await("offered") { controller.quality == VideoQuality.P1080 }
+        assertEquals(VideoQuality.P1080, model.player.value.quality)
+        assertEquals(touchPolicy.value, model.player.value.policy)
+
+        model.setUiMode(UiMode.TV)
+        await("TV") { model.player.value.policy == QualityPolicy.TV }
     }
 
     @Test
@@ -250,6 +270,61 @@ class MainViewModelTest {
         now += 60 * 60_000
         await("next hour", timeoutMs = 70_000, stepMs = 500) { ui("a").now == "Dizi" }
         assertNull(ui("a").next)
+    }
+
+    // -------------------------------------------------------- Catching up
+
+    @Test
+    fun visibleAgain_refreshesTheListOnlyIfItIsOld() {
+        start()
+        val renamed = config().replace("Kanal A", "Yeni Ad")
+        remoteConfig = renamed
+        val requests = configServer.requestCount
+        model.onVisible()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertEquals("fresh", requests, configServer.requestCount)
+
+        now += 60 * 60_000
+        model.onVisible()
+        await("renamed") { ui("a").name == "Yeni Ad" }
+    }
+
+    @Test
+    fun visibleAfterStandby_refreshesTheEpgAtOnce() {
+        fun feed(title: String) = server.text("/epg.xml", "<tv>${program("epg.a", 0, 2, title)}</tv>")
+        start(config(epgUrl = feed("Dün")))
+        await("programs") { ui("a").now == "Dün" }
+        now += 24 * 60 * 60_000L // Timers stand still while the device sleeps.
+        feed("Bugün")
+        model.onVisible()
+        await("today", timeoutMs = 65_000, stepMs = 100) { ui("a").now == "Bugün" }
+    }
+
+    @Test
+    fun connectionReturns_fetchesWhatTheStartMissed() {
+        connectivity.value = Connectivity.OFFLINE
+        start(remote = null) // A TV box is often faster than its Wi-Fi.
+        remoteConfig = config()
+        // Some networks never pass Android's own check, but work.
+        connectivity.value = Connectivity.UNVERIFIED
+        await("remote list") { shown() == listOf("a", "c") }
+    }
+
+    @Test
+    fun failedChannel_getsNewAddressesWithoutTheUser() {
+        start(config().replace("/a.m3u8", "/moved.m3u8"))
+        now += 10 * 60_000
+        server.audio("a")
+        remoteConfig = config()
+        model.play("a")
+        awaitPlaying("a")
+    }
+
+    @Test
+    fun brokenEpgDatabase_neverHidesTheChannels() {
+        database.openHelper.writableDatabase.execSQL("DROP TABLE programs")
+        start()
+        assertEquals(listOf("a", "c"), shown())
     }
 
     // ------------------------------------------------------------ Playback
@@ -525,7 +600,7 @@ class MainViewModelTest {
     // ------------------------------------------------------------- Helpers
 
     /** Creates a view model as a fresh start of the app would. */
-    private fun start(remote: String = config(), isTelevision: Boolean = false) {
+    private fun start(remote: String? = config(), isTelevision: Boolean = false) {
         viewModels.clear()
         remoteConfig = remote
         val remoteUrl = configServer.url("/channels.json").toString()
@@ -538,20 +613,22 @@ class MainViewModelTest {
 
         model = MainViewModel(
             channelRepository = ChannelRepository(
-                client = client,
+                httpClient = { client },
                 directory = File(folder.root, "channels"),
                 remoteUrl = { preferences.preferences.first().remoteConfigUrl },
-                openBundled = { app.assets.open("default_channels.json") },
+                openBundled = { BUNDLED.byteInputStream() },
             ),
             externalPlaylist = ExternalPlaylistRepository(
-                client, File(folder.root, "m3u"),
+                { client }, File(folder.root, "m3u"),
                 activeUrl = { preferences.preferences.first().activeM3uUrl },
             ),
-            epgRepository = EpgRepository(client, database, folder.newFolder(), clock = { now }),
+            epgRepository = EpgRepository({ client }, database, folder.newFolder(), clock = { now }),
             preferences = preferences,
             controller = controller,
             isTelevision = isTelevision,
             externalCategoryName = "Harici",
+            connectivity = connectivity,
+            touchPolicy = touchPolicy,
             clock = { now },
             // Virtual time, so that the minute ticker does not take a minute.
             computeDispatcher = Dispatchers.Main,
@@ -559,7 +636,7 @@ class MainViewModelTest {
         viewModels.put("main", model)
         for (flow in listOf(model.home, model.player, model.settings)) scope.launch { flow.collect { } }
         // The bundled list is shown first and has other channel ids.
-        await("remote list") { model.home.value.channels.any { it.id.length == 1 } }
+        await("list") { model.home.value.channels.any { (it.id == "bundled") == (remote == null) } }
     }
 
     private fun config(epgUrl: String? = null) = """
@@ -612,6 +689,10 @@ class MainViewModelTest {
     }
 
     private companion object {
+        /** Not the real one: its addresses must not be contacted by a test. */
+        const val BUNDLED = """{"version":1,"categories":[{"id":"ulusal","name":"Ulusal"}],
+            "channels":[{"id":"bundled","name":"Paket","categoryId":"ulusal","isDefaultFavorite":true}]}"""
+
         val FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss Z")
     }
 }

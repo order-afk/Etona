@@ -151,7 +151,7 @@ class ChannelRepositoryTest {
     }
 
     private fun repository(remote: String = url) = ChannelRepository(
-        client = client,
+        httpClient = { client },
         directory = folder.root,
         remoteUrl = { remote },
         openBundled = { json("bundled").byteInputStream() },

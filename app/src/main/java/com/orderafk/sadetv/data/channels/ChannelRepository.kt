@@ -32,17 +32,19 @@ data class LoadedConfig(val config: ChannelConfig, val source: ConfigSource)
  * On launch, call [loadLocal] for an instant list and then [refresh].
  */
 class ChannelRepository(
-    client: OkHttpClient,
+    httpClient: () -> OkHttpClient,
     private val directory: File,
     private val remoteUrl: suspend () -> String,
     private val openBundled: () -> InputStream,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     // An https -> http redirect must not downgrade the config download.
-    private val client = client.newBuilder()
-        .followSslRedirects(false)
-        .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .build()
+    private val client by lazy {
+        httpClient().newBuilder()
+            .followSslRedirects(false)
+            .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+    }
 
     private val cacheFile = File(directory, "channels.json")
     private val metaFile = File(directory, "channels.meta.json")

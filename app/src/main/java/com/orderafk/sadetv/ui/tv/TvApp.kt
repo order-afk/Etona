@@ -1,5 +1,6 @@
 package com.orderafk.sadetv.ui.tv
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -9,6 +10,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orderafk.sadetv.data.settings.ThemeMode
+import com.orderafk.sadetv.player.PlaybackState
 import com.orderafk.sadetv.player.PlayerHost
 import com.orderafk.sadetv.player.SadePlayerController
 import com.orderafk.sadetv.ui.MainViewModel
@@ -30,6 +32,7 @@ fun TvApp(viewModel: MainViewModel, controller: SadePlayerController, onExit: ()
     }
 
     LaunchedEffect(viewModel) { viewModel.resumeLastChannel() }
+    ReportDrawnWhen { player.playback is PlaybackState.Playing || player.playback is PlaybackState.Failed }
 
     TvPlayerScreen(
         state = player,

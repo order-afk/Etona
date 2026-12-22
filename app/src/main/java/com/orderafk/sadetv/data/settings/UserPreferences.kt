@@ -9,9 +9,10 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 /** Manual UI override (Settings → Arayüz Modu). */
 enum class UiMode { AUTO, TOUCH, TV }
 
-/** [maxHeight] is null for "automatic up to the mode's hard cap". */
+/** [maxHeight] is null for automatic. What a device offers is up to its `QualityPolicy`. */
 enum class VideoQuality(val maxHeight: Int?) {
     AUTO(null),
+    P1440(1440),
     P1080(1080),
     P720(720),
     P480(480),
@@ -19,8 +20,7 @@ enum class VideoQuality(val maxHeight: Int?) {
     ;
 
     companion object {
-        /** Options per mode (SPEC §3.2). Touch mode never offers 1080p. */
-        val TOUCH_OPTIONS = listOf(AUTO, P720, P480, P360)
+        /** The same on every TV (SPEC §3.2). */
         val TV_OPTIONS = listOf(AUTO, P1080, P720, P480)
     }
 }

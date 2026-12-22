@@ -27,11 +27,16 @@ class NetworkMonitor(context: Context) {
         MutableStateFlow(manager.getNetworkCapabilities(manager.activeNetwork).toConnectivity())
     val connectivity: StateFlow<Connectivity> = _connectivity.asStateFlow()
 
+    /** Whether traffic may cost the user money, as mobile data does. */
+    private val _metered = MutableStateFlow(manager.isActiveNetworkMetered)
+    val metered: StateFlow<Boolean> = _metered.asStateFlow()
+
     init {
         manager.registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                     _connectivity.value = caps.toConnectivity()
+                    _metered.value = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                 }
 
                 override fun onLost(network: Network) {

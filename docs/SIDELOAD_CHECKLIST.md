@@ -32,15 +32,28 @@ variables > Actions:
 | `RELEASE_KEY_ALIAS` | `keyAlias`, normally `sadetv` |
 | `RELEASE_KEY_PASSWORD` | `keyPassword` |
 
-To release, raise `versionCode` and `versionName` in `app/build.gradle.kts`, merge to `main`, then push
+To release, copy the published channel list into the app, so that the first start works even if GitHub
+does not answer:
+
+```bash
+scripts/sync-channels.sh
+```
+
+Commit the change, raise `versionCode` and `versionName` in `app/build.gradle.kts`, merge to `main`, then push
 the matching tag (`versionName` 1.1.0 is tag `v1.1.0`) or start the workflow by hand with that tag.
 The release holds `SadeTV-v1.1.0.apk` and its `.sha256`.
 
 ## 2. Before testing
 
 - [ ] `https://raw.githubusercontent.com/order-afk/sade-tv-data/main/channels.json` opens in a
-      browser and holds real stream addresses. Until then every channel says
-      "Bu kanal şu an yanıt vermiyor."; that is expected.
+      browser and holds the channels you expect. The app fetches it at every start and otherwise uses
+      its last download, or the copy inside the APK.
+- [ ] The addresses work from Türkiye. Some broadcasters refuse other countries, so GitHub's daily
+      check cannot tell. In a copy of `sade-tv-data`:
+
+      ```bash
+      python3 scripts/check_streams.py
+      ```
 
 ## 3. Install
 
@@ -80,10 +93,21 @@ adb -s DEVICE install -r app/build/outputs/apk/release/app-release.apk
       the earlier tab is back.
 - [ ] Rotate while playing: the picture continues.
 - [ ] Home button, then back into the app: the live picture returns.
+- [ ] Next morning, without closing the app: "Şu an" shows today's programs within a minute.
 - [ ] Wi-Fi off: "Tekrar Dene" appears. Wi-Fi on: playback comes back.
 - [ ] Favorites survive closing the app and restarting the tablet.
 - [ ] **No trap:** Ayarlar > Arayüz Modu > TV Box. Then with a finger only: tap the right half of the
       picture > Ayarlar > "Otomatik". The tablet screen is back.
+
+### Phones and tablets with a sharper screen
+
+The T8 stays at 720p on purpose. A Full HD phone or a tablet with 3 GB RAM or more gets a higher limit:
+
+- [ ] Kalite shows "Otomatik (Maks. 1080p)" and "1080p" (up to 1440p on sharp tablets with 4 GB or more),
+      and never 4K.
+- [ ] TRT 1 on "1080p" for one hour: sharp, no stutter, the device does not get hot.
+- [ ] On mobile data, "Otomatik" uses less data than on Wi-Fi: it stays at 720p there.
+- [ ] Rotate, and Home and back, while 1080p plays: the picture continues.
 
 ## 5. Next Start Pro 4K 2nd Gen (Android 12, G10 remote)
 
@@ -92,7 +116,8 @@ adb -s DEVICE install -r app/build/outputs/apk/release/app-release.apk
       after pulling the power plug.
 - [ ] Up / CH+ next and down / CH- previous channel. The bar at the bottom goes away after 4 seconds.
 - [ ] OK and left open the channel list on the current channel; the picture keeps running.
-- [ ] In the list: left goes to the tabs, down goes back to the channels, Geri closes it.
+- [ ] In the list: left goes to the tabs, down goes back to the channels, **Geri closes it at the first
+      press**. The same in the menu and in the settings (did nothing in 1.0.0).
 - [ ] Up from the tabs is "Ara". Type S, O, Z with the remote: Sözcü TV appears, right goes to it, OK plays
       it. The Google keyboard never opens. Geri first empties the text, then returns to the list.
 - [ ] Right opens the menu: Kalite (nothing above 1080p), Görüntü, Favori, Tema, Ayarlar.
@@ -101,7 +126,11 @@ adb -s DEVICE install -r app/build/outputs/apk/release/app-release.apk
 - [ ] Geri twice within 2 seconds leaves the app, once only shows the hint.
 - [ ] Network cable or Wi-Fi off and on: "Tekrar Dene" has the yellow or blue border, then playback returns.
 - [ ] One hour on one channel, then 30 quick channel changes: no stutter, no crash.
+- [ ] Press up 10 times quickly: the names run along, and only the last channel loads.
 - [ ] The home button, the box's standby and waking up: the picture returns, no sound in standby.
+- [ ] After a night in standby: the bar shows today's programs within a minute.
+- [ ] Unplug the box and the router, plug both in: once the internet is back, the channel starts
+      without pressing anything.
 
 ## 6. If something goes wrong
 
@@ -109,6 +138,21 @@ Memory in use (compare after start and after one hour):
 
 ```bash
 adb -s DEVICE shell dumpsys meminfo com.orderafk.sadetv
+```
+
+Start time, from the icon to the channel list (tablet) or the first picture (TV). Restart the app five
+times and compare the middle value between two versions:
+
+```bash
+adb -s DEVICE shell am force-stop com.orderafk.sadetv
+```
+
+```bash
+adb -s DEVICE shell am start -W -n com.orderafk.sadetv/.MainActivity
+```
+
+```bash
+adb -s DEVICE logcat -d -s ActivityTaskManager:I | grep "Fully drawn"
 ```
 
 Save the log right after the problem:

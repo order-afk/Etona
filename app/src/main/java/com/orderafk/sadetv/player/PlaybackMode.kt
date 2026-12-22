@@ -1,37 +1,16 @@
 package com.orderafk.sadetv.player
 
 import androidx.annotation.OptIn
-import androidx.annotation.StringRes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
-import com.orderafk.sadetv.R
 import com.orderafk.sadetv.data.settings.UserPreferences
 import com.orderafk.sadetv.data.settings.VideoQuality
 
-/** Per-UI playback limits for 2 GB RAM devices (SPEC §3). */
-enum class PlaybackMode(
-    val maxWidth: Int,
-    val maxHeight: Int,
-    val targetBufferBytes: Int,
-    /** The only qualities the UI may offer; nothing above the cap is listed. */
-    val qualityOptions: List<VideoQuality>,
-) {
-    TOUCH(1280, 720, 24 * 1024 * 1024, VideoQuality.TOUCH_OPTIONS),
-    TV(1920, 1080, 40 * 1024 * 1024, VideoQuality.TV_OPTIONS),
-    ;
-
-    /** Unknown dimensions (<= 0) are allowed until the real size is known. */
-    fun allows(width: Int, height: Int): Boolean = width <= maxWidth && height <= maxHeight
-
-    @StringRes
-    fun labelFor(quality: VideoQuality): Int = when (quality) {
-        VideoQuality.AUTO -> if (this == TV) R.string.quality_auto_tv else R.string.quality_auto_touch
-        VideoQuality.P1080 -> R.string.quality_1080
-        VideoQuality.P720 -> R.string.quality_720
-        VideoQuality.P480 -> R.string.quality_480
-        VideoQuality.P360 -> R.string.quality_360
-    }
+/** The two UIs, with their playback buffers for 2 GB RAM devices (SPEC §3.1). */
+enum class PlaybackMode(val targetBufferBytes: Int) {
+    TOUCH(24 * 1024 * 1024),
+    TV(40 * 1024 * 1024),
 }
 
 fun UserPreferences.qualityFor(mode: PlaybackMode): VideoQuality = when (mode) {
@@ -58,29 +37,31 @@ internal fun PlaybackMode.createLoadControl(): DefaultLoadControl = DefaultLoadC
     .build()
 
 /**
- * Applies the cap and the chosen quality. Tracks above the cap are not
- * selected; [SadePlayerController] relaxes this for a stream that offers
- * nothing else.
+ * Limits video to [maxHeight] within a 16:9 frame of [capHeight]. Taller tracks
+ * are not selected; [SadePlayerController] relaxes this for a stream that
+ * offers nothing else. [pinned] asks for exactly this height, as a manual
+ * choice does; it is a preference, so lower tracks still play.
  */
 @OptIn(UnstableApi::class)
-internal fun DefaultTrackSelector.applyQuality(mode: PlaybackMode, quality: VideoQuality) {
-    val height = quality.maxHeight
+internal fun DefaultTrackSelector.limitVideo(maxHeight: Int, capHeight: Int, pinned: Boolean) {
     parameters = buildUponParameters()
-        .setMaxVideoSize(mode.maxWidth, minOf(height ?: mode.maxHeight, mode.maxHeight))
+        .setMaxVideoSize(widthFor(capHeight), maxHeight)
         .setMaxVideoBitrate(Int.MAX_VALUE)
-        // A manual choice pins that rung; it is a preference, so lower tracks still play.
-        .setMinVideoSize(0, height ?: 0)
+        .setMinVideoSize(0, if (pinned) maxHeight else 0)
         .setExceedVideoConstraintsIfNecessary(false)
         .apply {
             // Automatic never fetches more pixels than the screen has; a manual choice is final.
-            if (quality == VideoQuality.AUTO) {
-                setViewportSizeToPhysicalDisplaySize(/* viewportOrientationMayChange = */ true)
-            } else {
+            if (pinned) {
                 clearViewportSizeConstraints()
+            } else {
+                setViewportSizeToPhysicalDisplaySize(/* viewportOrientationMayChange = */ true)
             }
         }
         .build()
 }
+
+/** Width of a 16:9 frame. */
+internal fun widthFor(height: Int): Int = height * 16 / 9
 
 /** Replaces the size limits for the current stream with exactly [width] x [height]. */
 @OptIn(UnstableApi::class)

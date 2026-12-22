@@ -40,7 +40,7 @@ class EpgRepositoryTest {
             RuntimeEnvironment.getApplication(),
             EpgDatabase::class.java,
         ).build()
-        repository = EpgRepository(OkHttpClient(), database, folder.root, clock = { now })
+        repository = EpgRepository(::OkHttpClient, database, folder.root, clock = { now })
     }
 
     @After

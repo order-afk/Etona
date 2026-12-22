@@ -1,5 +1,6 @@
 package com.orderafk.sadetv.ui.touch
 
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import com.orderafk.sadetv.data.settings.VideoQuality
 import com.orderafk.sadetv.player.FailureReason
 import com.orderafk.sadetv.player.PlaybackAction
 import com.orderafk.sadetv.player.PlaybackState
+import com.orderafk.sadetv.player.QualityPolicy
 import com.orderafk.sadetv.ui.CategoryUi
 import com.orderafk.sadetv.ui.ChannelUi
 import com.orderafk.sadetv.ui.HomeUiState
@@ -231,11 +233,23 @@ class TouchScreensTest {
         compose.onNodeWithText("Kapat").assertDoesNotExist()
 
         controls("Kalite").performClick()
+        compose.onNodeWithText("Otomatik (Maks. 720p)").assertExists()
         compose.onNodeWithText("1080p", substring = true).assertDoesNotExist()
         compose.onNodeWithText("480p", substring = true).performClick()
 
         compose.onNodeWithText("Geri").assertHeightIsAtLeast(56.dp).performClick()
         assertEquals(listOf("previous", "favorite c0", "zap c3", "quality P480", "exit"), events)
+    }
+
+    @Test
+    fun player_offersWhatTheDeviceCanShow() {
+        policy = QualityPolicy.touch(maxHeight = 1080, autoMaxHeight = 1080)
+        showPlayer(PlaybackState.Playing(CHANNEL))
+        controls("Kalite").performClick()
+        compose.onNodeWithText("Otomatik (Maks. 1080p)").assertExists()
+        compose.onNodeWithText("1440p").assertDoesNotExist()
+        compose.onNodeWithText("1080p").performClick()
+        assertEquals(listOf("quality P1080"), events)
     }
 
     @Test
@@ -344,6 +358,7 @@ class TouchScreensTest {
     private var playback by mutableStateOf<PlaybackState>(PlaybackState.Idle)
 
     private var aspect by mutableStateOf(AspectMode.FIT)
+    private var policy = QualityPolicy.TOUCH_BASIC
 
     private fun searchField() = compose.onNode(hasSetTextAction())
 
@@ -376,7 +391,7 @@ class TouchScreensTest {
             override fun onPlaybackAction(action: PlaybackAction) { events += action.name }
             override fun onExit() { events += "exit" }
         }
-        show { PlayerScreen(PlayerUiState(playback, channels[0], channels, aspectMode = aspect), actions) { } }
+        show { PlayerScreen(PlayerUiState(playback, channels[0], channels, aspectMode = aspect, policy = policy), actions) { } }
     }
 
     private fun showSettings(state: SettingsUiState) = show {
@@ -420,7 +435,11 @@ class TouchScreensTest {
     }
 
     private fun pressBack() {
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        // The real key, not the dispatcher: Compose sees it first and may use it to move the focus.
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        }
         compose.waitForIdle()
     }
 

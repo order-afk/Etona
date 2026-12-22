@@ -65,10 +65,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setExternalM3uEnabled(enabled: Boolean) = set(Keys.M3U_ENABLED, enabled)
 
-    suspend fun setTouchQuality(quality: VideoQuality) {
-        require(quality in VideoQuality.TOUCH_OPTIONS) { "$quality is not a touch option" }
-        set(Keys.TOUCH_QUALITY, quality.name)
-    }
+    suspend fun setTouchQuality(quality: VideoQuality) = set(Keys.TOUCH_QUALITY, quality.name)
 
     suspend fun setTvQuality(quality: VideoQuality) {
         require(quality in VideoQuality.TV_OPTIONS) { "$quality is not a TV option" }
@@ -103,7 +100,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         remoteConfigUrl = prefs[Keys.REMOTE_URL] ?: ChannelRepository.DEFAULT_REMOTE_URL,
         externalM3uUrl = prefs[Keys.M3U_URL].orEmpty(),
         externalM3uEnabled = prefs[Keys.M3U_ENABLED] ?: false,
-        touchQuality = VideoQuality.TOUCH_OPTIONS.named(prefs[Keys.TOUCH_QUALITY]) ?: VideoQuality.AUTO,
+        touchQuality = VideoQuality.entries.named(prefs[Keys.TOUCH_QUALITY]) ?: VideoQuality.AUTO,
         tvQuality = VideoQuality.TV_OPTIONS.named(prefs[Keys.TV_QUALITY]) ?: VideoQuality.AUTO,
         aspectMode = prefs.aspectMode(),
     )

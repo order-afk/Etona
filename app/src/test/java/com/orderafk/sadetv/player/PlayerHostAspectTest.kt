@@ -45,8 +45,9 @@ class PlayerHostAspectTest {
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
     private val controller = SadePlayerController(
         RuntimeEnvironment.getApplication(),
-        OkHttpClient(),
+        ::OkHttpClient,
         MutableStateFlow(Connectivity.ONLINE),
+        MutableStateFlow(false),
         scope,
         TestRenderers(RuntimeEnvironment.getApplication()),
     )

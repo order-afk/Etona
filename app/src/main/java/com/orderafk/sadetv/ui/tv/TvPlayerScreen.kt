@@ -1,6 +1,7 @@
 package com.orderafk.sadetv.ui.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -136,12 +137,19 @@ internal fun TvPlayerScreen(
         }
     }
 
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
             .onKeyEvent { event ->
                 val key = event.pressedKey ?: return@onKeyEvent false
+                if (key == Key.Back) {
+                    // Unclaimed, Compose would use it to move the focus out of the panel
+                    // instead, and no BackHandler, here or in the panel, would hear of it.
+                    if (!event.isRepeat) backDispatcher?.onBackPressed()
+                    return@onKeyEvent true
+                }
                 if (overlay != TvOverlay.NONE) {
                     // The overlay lost its focus, e.g. because the focused row is gone: give it back.
                     if (rootFocused && key in NAVIGATION_KEYS) refocus++

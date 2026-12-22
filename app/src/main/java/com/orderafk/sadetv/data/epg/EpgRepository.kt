@@ -36,14 +36,14 @@ data class NowAndNext(val now: String?, val next: String?)
 
 /** Keeps the next 24 hours of program data for active channels in Room. */
 class EpgRepository(
-    client: OkHttpClient,
+    httpClient: () -> OkHttpClient,
     private val database: EpgDatabase,
     private val cacheDirectory: File,
     private val parser: XmltvParser = XmltvParser(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val client = client.newBuilder().callTimeout(CALL_TIMEOUT_MINUTES, TimeUnit.MINUTES).build()
+    private val client by lazy { httpClient().newBuilder().callTimeout(CALL_TIMEOUT_MINUTES, TimeUnit.MINUTES).build() }
     private val dao = database.epgDao()
     private val mutex = Mutex()
 

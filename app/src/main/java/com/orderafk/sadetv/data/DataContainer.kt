@@ -19,7 +19,11 @@ import okhttp3.OkHttpClient
 class DataContainer(context: Context) {
     private val appContext = context.applicationContext
 
-    /** Shared so all features reuse one connection pool and thread pool. */
+    /**
+     * Shared so all features reuse one connection pool and thread pool. Setting
+     * up TLS is slow on old devices, so nothing asks for it on the main thread
+     * during the start; hence the getters below instead of the client itself.
+     */
     val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)
@@ -38,7 +42,7 @@ class DataContainer(context: Context) {
 
     val channels: ChannelRepository by lazy {
         ChannelRepository(
-            client = httpClient,
+            httpClient = ::httpClient,
             directory = File(appContext.filesDir, "channels"),
             remoteUrl = { userPreferences.preferences.first().remoteConfigUrl },
             openBundled = { appContext.assets.open(BUNDLED_CHANNELS_ASSET) },
@@ -47,7 +51,7 @@ class DataContainer(context: Context) {
 
     val externalPlaylist: ExternalPlaylistRepository by lazy {
         ExternalPlaylistRepository(
-            client = httpClient,
+            httpClient = ::httpClient,
             directory = File(appContext.filesDir, "m3u"),
             activeUrl = { userPreferences.preferences.first().activeM3uUrl },
         )
@@ -55,7 +59,7 @@ class DataContainer(context: Context) {
 
     val epg: EpgRepository by lazy {
         EpgRepository(
-            client = httpClient,
+            httpClient = ::httpClient,
             database = EpgDatabase.create(appContext),
             cacheDirectory = appContext.cacheDir,
         )

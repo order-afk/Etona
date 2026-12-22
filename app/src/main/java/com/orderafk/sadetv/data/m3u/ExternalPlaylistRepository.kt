@@ -20,12 +20,12 @@ import okhttp3.OkHttpClient
  * @param activeUrl the playlist URL, or null while the Settings toggle is off.
  */
 class ExternalPlaylistRepository(
-    client: OkHttpClient,
+    httpClient: () -> OkHttpClient,
     private val directory: File,
     private val activeUrl: suspend () -> String?,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val client = client.newBuilder().callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+    private val client by lazy { httpClient().newBuilder().callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS).build() }
     private val mutex = Mutex()
 
     /**
