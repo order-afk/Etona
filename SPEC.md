@@ -1,9 +1,9 @@
-# Sade TV — Technical Specification
+# Etona — Technical Specification
 
 ## 1. Overview & Target Hardware
-**Sade TV** is a lightweight, ad-free, zero-GMS native Android IPTV app for elderly/family use, shipping Touch (phone/tablet) and TV Box (D-pad) UIs in a single APK.
+**Etona** is a lightweight, ad-free, zero-GMS native Android IPTV app for elderly/family use, shipping Touch (phone/tablet) and TV Box (D-pad) UIs in a single APK.
 
-- **App Name:** Sade TV | **Package:** `com.orderafk.sadetv`
+- **App Name:** Etona | **Application ID:** `app.etona` | **Code namespace:** `com.orderafk.sadetv` (from the former name, kept on purpose)
 - **SDK:** `minSdk = 26`, `targetSdk = 35`, `compileSdk = 35`
 - **Primary Devices:**
   1. **Huawei MatePad T8:** Android 10 (API 29), EMUI 10, no GMS, no GPS, MT8768, **2 GB RAM**, 800×1280.

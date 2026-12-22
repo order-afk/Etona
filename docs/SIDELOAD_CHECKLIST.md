@@ -2,7 +2,8 @@
 
 ## 1. Sign the release APK (once per computer)
 
-1. Create the key in the project folder. It asks for a password:
+1. Create the key in the project folder, unless you have it already: the key made under the app's former
+   name stays in use, with its file name and alias. It asks for a password:
 
    ```bash
    keytool -genkeypair -v -keystore sade-tv-release.jks -alias sadetv -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Sade TV"
@@ -22,7 +23,7 @@ Neither file is ever committed (`.gitignore`).
 
 ### Signed releases on GitHub (once per repository)
 
-The "Sade TV Release" workflow signs with the same key. Add these four under Settings > Secrets and
+The "Etona Release" workflow signs with the same key. Add these four under Settings > Secrets and
 variables > Actions:
 
 | Secret | Value |
@@ -40,16 +41,16 @@ scripts/sync-channels.sh
 ```
 
 Commit the change, raise `versionCode` and `versionName` in `app/build.gradle.kts`, merge to `main`, then push
-the matching tag (`versionName` 1.1.0 is tag `v1.1.0`) or start the workflow by hand with that tag.
-The release holds `SadeTV-v1.1.0.apk` and its `.sha256`.
+the matching tag (`versionName` 1.2.0 is tag `v1.2.0`) or start the workflow by hand with that tag.
+The release holds `Etona-v1.2.0.apk` and its `.sha256`.
 
 ## 2. Before testing
 
-- [ ] `https://raw.githubusercontent.com/order-afk/sade-tv-data/main/channels.json` opens in a
+- [ ] `https://raw.githubusercontent.com/order-afk/etona-data/main/channels.json` opens in a
       browser and holds the channels you expect. The app fetches it at every start and otherwise uses
       its last download, or the copy inside the APK.
 - [ ] The addresses work from Türkiye. Some broadcasters refuse other countries, so GitHub's daily
-      check cannot tell. In a copy of `sade-tv-data`:
+      check cannot tell. In a copy of `etona-data`:
 
       ```bash
       python3 scripts/check_streams.py
@@ -79,7 +80,14 @@ adb -s DEVICE install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` means a build with another key is installed:
-`adb -s DEVICE uninstall com.orderafk.sadetv` first (favorites and settings are lost).
+`adb -s DEVICE uninstall app.etona` first (favorites and settings are lost).
+
+**From Sade TV (1.1.0 and older):** Etona is a separate app to Android. It installs next to the old one and
+starts with default favorites and settings. Set those up again, then remove the old app:
+
+```bash
+adb -s DEVICE uninstall com.orderafk.sadetv
+```
 
 ## 4. Huawei MatePad T8 (Android 10, no Google services)
 
@@ -111,7 +119,7 @@ The T8 stays at 720p on purpose. A Full HD phone or a tablet with 3 GB RAM or mo
 
 ## 5. Next Start Pro 4K 2nd Gen (Android 12, G10 remote)
 
-- [ ] "Sade TV" is on the home screen's app row, with its banner.
+- [ ] "Etona" is on the home screen's app row, with its banner.
 - [ ] Starts straight into fullscreen: TRT 1 the first time, later the channel watched last, also
       after pulling the power plug.
 - [ ] Up / CH+ next and down / CH- previous channel. The bar at the bottom goes away after 4 seconds.
@@ -137,18 +145,18 @@ The T8 stays at 720p on purpose. A Full HD phone or a tablet with 3 GB RAM or mo
 Memory in use (compare after start and after one hour):
 
 ```bash
-adb -s DEVICE shell dumpsys meminfo com.orderafk.sadetv
+adb -s DEVICE shell dumpsys meminfo app.etona
 ```
 
 Start time, from the icon to the channel list (tablet) or the first picture (TV). Restart the app five
 times and compare the middle value between two versions:
 
 ```bash
-adb -s DEVICE shell am force-stop com.orderafk.sadetv
+adb -s DEVICE shell am force-stop app.etona
 ```
 
 ```bash
-adb -s DEVICE shell am start -W -n com.orderafk.sadetv/.MainActivity
+adb -s DEVICE shell am start -W -n app.etona/com.orderafk.sadetv.MainActivity
 ```
 
 ```bash
@@ -158,7 +166,7 @@ adb -s DEVICE logcat -d -s ActivityTaskManager:I | grep "Fully drawn"
 Save the log right after the problem:
 
 ```bash
-adb -s DEVICE logcat -d -b main,crash > sadetv-log.txt
+adb -s DEVICE logcat -d -b main,crash > etona-log.txt
 ```
 
 Crash lines of a release build are shortened. Keep

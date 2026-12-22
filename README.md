@@ -1,4 +1,4 @@
-# Sade TV
+# Etona
 
 Simple live TV app for Android tablets, phones and TV boxes. See [SPEC.md](SPEC.md).
 

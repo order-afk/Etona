@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- All user-facing text: plain, elderly-friendly Turkish. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name">Sade TV</string>
+    <string name="app_name">Etona</string>
     <string name="loading">Yükleniyor, lütfen bekleyin…</string>
     <string name="category_favorites">Favoriler</string>
     <string name="category_external">Harici</string>
