@@ -6,10 +6,38 @@ updates:
       interval: "monthly"
     open-pull-requests-limit: 5
     groups:
-      kotlin-toolchain:
+      # Only work together: KSP needs a minimum AGP and Kotlin version, AGP depends on
+      # the Gradle version, and the kotlinx libraries need a matching compiler.
+      android-toolchain:
         patterns:
+          - "com.android.application"
+          - "gradle-wrapper"
           - "org.jetbrains.kotlin*"
           - "com.google.devtools.ksp*"
+      compose:
+        patterns:
+          - "androidx.compose*"
+          - "androidx.tv*"
+    # Raise these by hand, together with compileSdk or the BOM. "update-types" does
+    # not hold back security updates.
+    ignore:
+      # A new major changes the build files (AGP 9 replaced the Kotlin plugin).
+      - dependency-name: "com.android.application"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "gradle-wrapper"
+        update-types: ["version-update:semver-major"]
+      # Minor versions raise the required compileSdk: core-ktx 1.17 and 1.19,
+      # okhttp 5.4 and 5.5, coil 3.5 and 3.6. Coil also brings its own Compose version.
+      - dependency-name: "androidx.core:core-ktx"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "com.squareup.okhttp3:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "io.coil-kt.coil3:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Brings its own Compose version and overrides the BOM without an error:
+      # 1.1.0 raised Compose from 1.8.2 to 1.10.3.
+      - dependency-name: "androidx.tv:tv-material"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
