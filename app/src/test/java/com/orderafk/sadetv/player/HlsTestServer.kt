@@ -2,7 +2,10 @@ package com.orderafk.sadetv.player
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -15,11 +18,16 @@ internal class HlsTestServer {
     private val server = MockWebServer()
     private val routes = ConcurrentHashMap<String, () -> MockResponse>()
     val requests = CopyOnWriteArrayList<RecordedRequest>()
+    private val requestLock = ReentrantLock()
+    private val requestArrived = requestLock.newCondition()
 
     init {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                requests += request
+                requestLock.withLock {
+                    requests += request
+                    requestArrived.signalAll()
+                }
                 return routes[request.requestUrl!!.encodedPath]?.invoke()
                     ?: MockResponse().setResponseCode(404)
             }
@@ -30,6 +38,18 @@ internal class HlsTestServer {
     fun close() = server.shutdown()
 
     fun paths(): List<String> = requests.map { it.requestUrl!!.encodedPath }
+
+    /**
+     * Blocks in real time until [path] has been requested. The virtual time of the
+     * player stands still meanwhile, so none of its timers run out.
+     */
+    fun awaitRequest(path: String, timeoutMs: Long = 10_000) = requestLock.withLock {
+        var left = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (path !in paths()) {
+            if (left <= 0) throw AssertionError("Not requested within $timeoutMs ms: $path; requests=${paths()}")
+            left = requestArrived.awaitNanos(left)
+        }
+    }
 
     fun url(path: String) = server.url(path).toString()
 
