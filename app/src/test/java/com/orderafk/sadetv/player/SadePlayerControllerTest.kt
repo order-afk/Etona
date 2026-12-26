@@ -218,6 +218,8 @@ class SadePlayerControllerTest : PlayerTestCase() {
         repeat(10) {
             controller.next()
             assertEquals("Shown at once", "c${it + 1}", controller.state.value.channel?.id)
+            // Only the first step loads at once; the next one would cancel a request still on its way.
+            if (it == 0) server.awaitRequest("/c1.m3u8")
             pump(100)
         }
         awaitPlaying()
