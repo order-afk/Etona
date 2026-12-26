@@ -60,6 +60,22 @@ class ChannelSearchTest {
     }
 
     @Test
+    fun aliases_matchLikeNamesButComeAfterThem() {
+        val channels = listOf(
+            channel("NOW").copy(aliases("FOX TV", "Fox Türkiye")),
+            channel("A Fox"),
+            channel("Fox Spor"),
+            channel("Habertürk").copy(aliases("HT")),
+        )
+        fun search(query: String) = searchChannels(channels, query).map { it.name }
+        assertEquals(listOf("Fox Spor", "A Fox", "NOW"), search("fox"))
+        assertEquals(listOf("NOW"), search("FOX-turkiye"))
+        assertEquals(listOf("NOW"), search("foxtv"))
+        assertEquals("an alias never joins with the next one", emptyList<String>(), search("tvfox"))
+        assertEquals("found once, by its name", listOf("NOW"), search("now"))
+    }
+
+    @Test
     fun blankQueryFindsEverything_unknownNameNothing() {
         assertEquals(channels.map { it.name }, search(""))
         assertEquals(channels.map { it.name }, search("  "))
@@ -67,6 +83,10 @@ class ChannelSearchTest {
     }
 
     private fun search(query: String) = searchChannels(channels, query).map { it.name }
+
+    private fun aliases(vararg names: String) = names.map(::searchKey)
+
+    private fun ChannelUi.copy(aliasKeys: List<String>) = copy(id = id, aliasKeys = aliasKeys)
 
     private fun channel(name: String) = ChannelUi(name, name, null, null, null, isFavorite = false)
 }

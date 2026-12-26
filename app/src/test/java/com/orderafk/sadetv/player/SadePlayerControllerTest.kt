@@ -408,6 +408,131 @@ class SadePlayerControllerTest : PlayerTestCase() {
         awaitPlaying()
     }
 
+    // ------------------------------------------------------ Pause and mute
+
+    @Test
+    fun pause_stopsTrafficAndResumeStartsAtTheLiveEdge() {
+        server.audio("tv")
+        controller.play(channel(server.live("tv", 0..5)))
+        awaitPlaying()
+        controller.pause()
+        assertEquals(PlaybackState.Paused(controller.state.value.channel!!, byUser = true), controller.state.value)
+        pump(500)
+        server.requests.clear()
+        pump(120_000, stepMs = 500)
+        assertEquals("Neither buffer nor traffic grows", emptyList<String>(), server.paths())
+        assertEquals(0L, controller.player.value!!.totalBufferedDuration)
+
+        server.live("tv", 40..45)
+        controller.resume()
+        awaitPlaying()
+        val segments = server.paths().mapNotNull { Regex("/tv/(\\d+)\\.aac").matchEntire(it)?.groupValues?.get(1)?.toInt() }
+        assertTrue("$segments", segments.isNotEmpty() && segments.all { it in 40..45 })
+    }
+
+    @Test
+    fun pauseWhileConnecting_suspendsFailoverUntilResumed() {
+        controller.play(channel(server.hanging("/hang.m3u8"), server.audio("ok")))
+        pump(4_000)
+        controller.pause()
+        pump(60_000, stepMs = 100)
+        assertTrue("${controller.state.value}", controller.state.value is PlaybackState.Paused)
+        assertTrue(states.none { it is PlaybackState.Retrying || it is PlaybackState.Failed })
+        assertFalse(server.paths().contains("/ok.m3u8"))
+
+        states.clear()
+        val resumedAt = SystemClock.elapsedRealtime()
+        controller.resume()
+        pumpUntil("retrying") { states.any { it is PlaybackState.Retrying } }
+        assertTrue("A full new timeout", elapsedSince(resumedAt) in 8_000..8_200)
+        awaitPlaying()
+    }
+
+    @Test
+    fun pauseDuringInPlaceRetries_isNotEndedByTheBrokenStream() {
+        controller.play(channel(server.audio("bad", brokenFrom = 3), server.audio("ok")))
+        awaitPlaying()
+        pumpUntil("a failed segment") { server.paths().contains("/bad/3.aac") }
+        controller.pause()
+        pump(120_000, stepMs = 500)
+        assertTrue(controller.state.value is PlaybackState.Paused)
+        assertFalse(server.paths().contains("/ok.m3u8"))
+    }
+
+    @Test
+    fun pauseRightAfterZapping_doesNotLoadTheChannel() {
+        val channels = List(3) { channel(server.audio("c$it"), id = "c$it") }
+        controller.play(channels[0], channels)
+        awaitPlaying()
+        controller.next()
+        controller.next()
+        controller.pause()
+        pump(5_000)
+        assertEquals(PlaybackState.Paused(channels[2], byUser = true), controller.state.value)
+        assertFalse(server.paths().contains("/c2.m3u8"))
+        controller.next() // Another channel starts, as always.
+        awaitPlaying()
+        assertEquals("c0", controller.state.value.channel?.id)
+    }
+
+    @Test
+    fun pausedByTheUser_staysPausedWhenTheAppReturns() {
+        controller.play(channel(server.audio("ok")))
+        awaitPlaying()
+        controller.togglePause()
+        controller.onBackground()
+        connectivity.value = Connectivity.OFFLINE
+        controller.onForeground()
+        connectivity.value = Connectivity.ONLINE
+        pump(20_000, stepMs = 100)
+        assertTrue(controller.state.value is PlaybackState.Paused)
+        controller.togglePause()
+        awaitPlaying()
+    }
+
+    @Test
+    fun pauseAndResume_doNothingWhereTheyMakeNoSense() {
+        controller.pause()
+        assertEquals(PlaybackState.Idle, controller.state.value)
+        controller.play(channel(server.audio("ok")))
+        awaitPlaying()
+        controller.resume() // The "play" key of a remote while it plays.
+        pump(1_000)
+        assertEquals(1, server.paths().count { it == "/ok.m3u8" })
+    }
+
+    @Test
+    fun mute_outlivesChannelsPauseAndRebuiltPlayers_withoutTouchingTheDevice() {
+        val audio = RuntimeEnvironment.getApplication().getSystemService(AudioManager::class.java)
+        val deviceVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val channels = List(2) { channel(server.audio("c$it"), id = "c$it") }
+        fun volume() = controller.player.value!!.volume
+        controller.play(channels[0], channels)
+        awaitPlaying()
+        assertEquals(1f, volume())
+        controller.toggleMute()
+        assertTrue(controller.muted.value)
+        assertEquals(0f, volume())
+
+        controller.next()
+        awaitPlaying()
+        assertEquals(0f, volume())
+        controller.pause()
+        controller.resume()
+        awaitPlaying()
+        assertEquals(0f, volume())
+        controller.stop()
+        controller.configure(PlaybackMode.TV, controller.quality)
+        controller.play(channels[0], channels)
+        awaitPlaying()
+        assertEquals("A new player", 0f, volume())
+
+        controller.toggleMute()
+        assertFalse(controller.muted.value)
+        assertEquals(1f, volume())
+        assertEquals(deviceVolume, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+    }
+
     @Test
     fun nextAndPrevious_wrapAround() {
         val channels = listOf("a", "b", "c").map { channel(server.audio(it), id = it) }

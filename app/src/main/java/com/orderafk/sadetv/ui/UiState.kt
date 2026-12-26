@@ -24,6 +24,8 @@ data class ChannelUi(
     val isFavorite: Boolean,
     /** Prepared off the main thread, so that typing filters thousands of channels at once. */
     val searchKey: String = searchKey(name),
+    /** The same for [com.orderafk.sadetv.data.channels.Channel.aliases]. */
+    val aliasKeys: List<String> = emptyList(),
 )
 
 /** [name] is null for the favorites tab, whose label is a string resource. */
@@ -52,6 +54,8 @@ data class PlayerUiState(
     val aspectMode: AspectMode = AspectMode.FIT,
     /** The qualities to offer in this mode on this device. */
     val policy: QualityPolicy = QualityPolicy.TOUCH_BASIC,
+    /** Muted inside the app; the volume of the device is a separate matter. */
+    val isMuted: Boolean = false,
 )
 
 enum class RefreshStatus { NONE, RUNNING, UPDATED, FAILED }

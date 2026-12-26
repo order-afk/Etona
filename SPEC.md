@@ -42,7 +42,7 @@
 - Launches directly to channel grid (`Favoriler` or category tabs: `Ulusal`, `Haber`, `Spor`, `Belgesel & Yaşam`, `Çocuk`, optional `Harici`).
 - Responsive grid: 2 columns (phone), 3 portrait / 4 landscape (tablet).
 - Cards: min `56dp` touch target, clear logo, `18sp` bold channel name, 1-line `Şu an: <title>` EPG text.
-- Fullscreen player (`FLAG_KEEP_SCREEN_ON`, immersive mode): single tap toggles large 4-second auto-hide controls (`Önceki`, `Sonraki`, `Görüntü`, `Kanal Listesi`, `Kalite`, `Favori`, `Geri`).
+- Fullscreen player (`FLAG_KEEP_SCREEN_ON`, immersive mode): single tap toggles large 4-second auto-hide controls (`Önceki`, `Duraklat`/`Oynat`, `Ses açık`/`Sessiz`, `Sonraki`, `Görüntü`, `Kanal Listesi`, `Kalite`, `Favori`, `Geri`). One row from 760dp, otherwise two rows of four.
 - Channel search: icon in the home top bar toggles a large search field with a one-tap clear button. Filters all channels live (§4.3); clearing or closing it restores the category tab.
 
 ### 4.2 TV UI (`ui/tv` — Next Start Pro / G10 Remote)
@@ -51,14 +51,17 @@
   - `DPAD_UP` / `CHANNEL_UP`: Next channel + 4s bottom info bar (channel, current/next EPG).
   - `DPAD_DOWN` / `CHANNEL_DOWN`: Previous channel + 4s bottom info bar.
   - `DPAD_CENTER` / `ENTER` / `DPAD_LEFT`: Open translucent left **Channel Drawer** (video keeps playing).
-  - `DPAD_RIGHT`: Open right **Quick Menu** (`Kalite`, `Görüntü`, `Favori`, `Tema`, `Ayarlar`).
+  - `DPAD_RIGHT`: Open right **Quick Menu** (`Duraklat`/`Oynat`, `Ses açık`/`Ses kapalı`, `Kalite`, `Görüntü`, `Favori`, `Tema`, `Ayarlar`).
+  - `MEDIA_PLAY_PAUSE` / `MEDIA_PLAY` / `MEDIA_PAUSE` / `VOLUME_MUTE` (on remotes that have them): pause, resume and mute, also while an overlay is open.
   - `BACK`: Close open drawer/menu; when closed, require double-Back within 2s (`Çıkmak için tekrar Geri tuşuna basın`).
 - **Drawer Focus:** High-contrast `3dp` focus border + `1.04f` scale; rows show logo, `20sp` bold name, current & next program.
 - **Search:** `Ara` at the top of the drawer opens a two-column panel: 6-column keypad (`A–Z`, `0–9`, `Boşluk`, `Sil`, `Temizle`) and live results. Never opens the system keyboard. `DPAD_RIGHT` at the keypad's edge goes to the first result, `DPAD_LEFT` back to the keypad; `BACK` clears the text, then returns to the drawer.
 
 ### 4.3 Shared
-- **Search matching:** Ignores case, Turkish accents (`ı/İ`, `ç`, `ğ`, `ö`, `ş`, `ü`), spaces and punctuation, across all categories. Names that start with the query come first.
+- **Search matching:** Ignores case, Turkish accents (`ı/İ`, `ç`, `ğ`, `ö`, `ş`, `ü`), spaces and punctuation, across all categories. Names that start with the query come first, then other names, then channels found only by one of their optional `aliases` in `channels.json`.
 - **Görüntü (picture shape):** One press cycles `Sığdır` (fit, default) → `Doldur` (zoom) → `Esnet` (fill). One stored choice for both UIs.
+- **Pause:** Stops the player completely (no buffer, traffic, fallback or recovery timers) until the user resumes, also across a visit to another app. Resuming loads the channel anew at the live edge.
+- **Mute:** ExoPlayer volume only, never the device volume. Kept across channels until the process ends, not stored. A small `Ses kapalı` badge shows it while no controls are on screen.
 
 ## 5. Accessibility, Theme & Turkish Copy
 - High-contrast Light & Dark palettes (WCAG AAA target) + System follow.

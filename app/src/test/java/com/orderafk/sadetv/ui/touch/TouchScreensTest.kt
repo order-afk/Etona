@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -48,6 +49,7 @@ import com.orderafk.sadetv.player.QualityPolicy
 import com.orderafk.sadetv.ui.CategoryUi
 import com.orderafk.sadetv.ui.ChannelUi
 import com.orderafk.sadetv.ui.HomeUiState
+import com.orderafk.sadetv.ui.MUTED_BADGE_TAG
 import com.orderafk.sadetv.ui.PlayerActions
 import com.orderafk.sadetv.ui.PlayerUiState
 import com.orderafk.sadetv.ui.RefreshStatus
@@ -196,9 +198,47 @@ class TouchScreensTest {
     @Config(qualifiers = "w393dp-h851dp-port-xxhdpi")
     fun player_phone_showsAllControlsInTwoRows() {
         showPlayer(PlaybackState.Playing(CHANNEL))
-        val rows = listOf("Önceki", "Görüntü: Sığdır", "Sonraki", "Kanal Listesi", "Kalite", "Favorilerden çıkar")
+        val rows = listOf(
+            "Önceki", "Duraklat", "Sesi kapat", "Sonraki",
+            "Görüntü: Sığdır", "Kanal Listesi", "Kalite", "Favorilerden çıkar",
+        )
             .map { controls(it).assertIsDisplayed().getUnclippedBoundsInRoot().top }
-        assertEquals(listOf(3, 3), rows.groupBy { it }.values.map { it.size })
+        assertEquals(listOf(4, 4), rows.groupBy { it }.values.map { it.size })
+    }
+
+    @Test
+    fun player_pauseButtonFollowsThePlayback() {
+        showPlayer(PlaybackState.Playing(CHANNEL))
+        controls("Duraklat").assertHeightIsAtLeast(56.dp).performClick()
+        playback = PlaybackState.Paused(CHANNEL, byUser = true)
+        controls("Duraklat").assertDoesNotExist()
+        controls("Oynat").assertHeightIsAtLeast(56.dp).performClick()
+        assertEquals(listOf("togglePause", "togglePause"), events)
+    }
+
+    @Test
+    fun player_mutedIsShownOnTheButton_andAsABadgeOnceTheControlsHide() {
+        compose.mainClock.autoAdvance = false
+        showPlayer(PlaybackState.Playing(CHANNEL))
+        compose.onNodeWithText("Ses açık").assertIsDisplayed()
+        controls("Sesi kapat").assertHeightIsAtLeast(56.dp).performClick()
+        nextFrame()
+        controls("Sesi aç").assertIsDisplayed()
+        compose.onNodeWithTag(MUTED_BADGE_TAG).assertDoesNotExist()
+
+        compose.mainClock.advanceTimeBy(5_000)
+        nextFrame()
+        controls("Sesi aç").assertDoesNotExist()
+        compose.onNodeWithTag(MUTED_BADGE_TAG).assertIsDisplayed()
+
+        tapVideo()
+        compose.onNodeWithTag(MUTED_BADGE_TAG).assertDoesNotExist()
+        controls("Sesi aç").performClick()
+        nextFrame()
+        compose.mainClock.advanceTimeBy(5_000)
+        nextFrame()
+        compose.onNodeWithTag(MUTED_BADGE_TAG).assertDoesNotExist()
+        assertEquals(listOf("mute", "mute"), events)
     }
 
     @Test
@@ -357,6 +397,7 @@ class TouchScreensTest {
 
     private var playback by mutableStateOf<PlaybackState>(PlaybackState.Idle)
 
+    private var muted by mutableStateOf(false)
     private var aspect by mutableStateOf(AspectMode.FIT)
     private var policy = QualityPolicy.TOUCH_BASIC
 
@@ -387,11 +428,21 @@ class TouchScreensTest {
                 events += "aspect"
                 aspect = aspect.next()
             }
+            override fun onTogglePause() { events += "togglePause" }
+            override fun onToggleMute() {
+                events += "mute"
+                muted = !muted
+            }
             override fun onToggleFavorite(channelId: String) { events += "favorite $channelId" }
             override fun onPlaybackAction(action: PlaybackAction) { events += action.name }
             override fun onExit() { events += "exit" }
         }
-        show { PlayerScreen(PlayerUiState(playback, channels[0], channels, aspectMode = aspect, policy = policy), actions) { } }
+        show {
+            val state = PlayerUiState(
+                playback, channels[0], channels, aspectMode = aspect, policy = policy, isMuted = muted,
+            )
+            PlayerScreen(state, actions) { }
+        }
     }
 
     private fun showSettings(state: SettingsUiState) = show {

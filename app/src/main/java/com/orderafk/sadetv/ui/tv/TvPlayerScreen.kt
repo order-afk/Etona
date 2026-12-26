@@ -32,7 +32,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -53,6 +55,7 @@ import com.orderafk.sadetv.ui.ChannelLogo
 import com.orderafk.sadetv.ui.ChannelUi
 import com.orderafk.sadetv.ui.FullscreenEffect
 import com.orderafk.sadetv.ui.HomeUiState
+import com.orderafk.sadetv.ui.MutedBadge
 import com.orderafk.sadetv.ui.PlayerActions
 import com.orderafk.sadetv.ui.PlayerUiState
 import kotlinx.coroutines.delay
@@ -63,6 +66,10 @@ internal enum class TvOverlay { NONE, DRAWER, MENU, SETTINGS }
 /** What the TV player can ask for beyond the Touch player. */
 internal interface TvPlayerActions : PlayerActions {
     fun onSelectCategory(categoryId: String)
+
+    /** For remotes with separate keys. Each does nothing if it is already so. */
+    fun onPause()
+    fun onResume()
 
     /** The drawer is about to open: show the tab of the channel on air. */
     fun onOpenDrawer()
@@ -142,6 +149,22 @@ internal fun TvPlayerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            // Before any overlay sees them. Android must not see them either, neither press nor
+            // release: it would change the volume of the device or look for another player.
+            .onPreviewKeyEvent { event ->
+                val action: () -> Unit = when (event.key) {
+                    Key.MediaPlayPause -> actions::onTogglePause
+                    Key.MediaPlay -> actions::onResume
+                    Key.MediaPause -> actions::onPause
+                    Key.VolumeMute -> actions::onToggleMute
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (event.pressedKey != null && !event.isRepeat) {
+                    showInfo()
+                    action()
+                }
+                true
+            }
             .onKeyEvent { event ->
                 val key = event.pressedKey ?: return@onKeyEvent false
                 if (key == Key.Back) {
@@ -176,6 +199,12 @@ internal fun TvPlayerScreen(
 
         // An open panel would cover half of it.
         if (overlay == TvOverlay.NONE && (infoVisible || pinned)) state.channel?.let { InfoBar(it) }
+        if (overlay == TvOverlay.NONE && state.isMuted) {
+            MutedBadge(
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.align(Alignment.TopEnd).padding(32.dp),
+            )
+        }
         StatusCard(
             playback = playback,
             enabled = overlay == TvOverlay.NONE,

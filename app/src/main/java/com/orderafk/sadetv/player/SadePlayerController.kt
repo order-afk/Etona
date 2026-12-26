@@ -85,6 +85,9 @@ class SadePlayerController internal constructor(
     private val _player = MutableStateFlow<ExoPlayer?>(null)
     val player: StateFlow<Player?> = _player.asStateFlow()
 
+    private val _muted = MutableStateFlow(false)
+    val muted: StateFlow<Boolean> = _muted.asStateFlow()
+
     var mode = PlaybackMode.TOUCH
         private set
     var quality = VideoQuality.AUTO
@@ -171,7 +174,7 @@ class SadePlayerController internal constructor(
      */
     fun play(newChannel: Channel, channels: List<Channel> = playlist) {
         playlist = channels
-        if (newChannel.id == channel?.id && isActive()) return
+        if (newChannel.id == channel?.id && _state.value.isActive) return
         channel = newChannel
         startChannel()
     }
@@ -200,8 +203,36 @@ class SadePlayerController internal constructor(
         if (channel != null) startChannel()
     }
 
-    /** Continues after [PlaybackState.Paused], jumping back to live. */
-    fun resume() = retry()
+    /**
+     * Stops at the request of the user until [resume]. Nothing is loaded or held
+     * meanwhile and no timer runs, so that a pause of any length neither costs
+     * memory or traffic nor counts as a failure of the source. Does nothing
+     * unless a channel is on air or on its way.
+     */
+    fun pause() {
+        val current = channel ?: return
+        if (!_state.value.isActive) return
+        fallback = null // From here on, the listener ignores the player.
+        cancelTimers()
+        // Keeps the media item, and with it the last picture on the screen.
+        _player.value?.stop()
+        _state.value = PlaybackState.Paused(current, byUser = true)
+    }
+
+    /** Continues after [PlaybackState.Paused], jumping back to live. Does nothing while something is on air. */
+    fun resume() {
+        if (!_state.value.isActive) retry()
+    }
+
+    fun togglePause() = if (_state.value.isActive) pause() else resume()
+
+    /** Silences the app only; the volume of the device stays as it is. Lasts as long as the process. */
+    fun toggleMute() {
+        _muted.value = !_muted.value
+        _player.value?.volume = volume()
+    }
+
+    private fun volume() = if (_muted.value) 0f else 1f
 
     fun perform(action: PlaybackAction) = when (action) {
         PlaybackAction.RETRY -> retry()
@@ -226,10 +257,11 @@ class SadePlayerController internal constructor(
         halt()
     }
 
-    /** The app is visible again: go back to live. */
+    /** The app is visible again: go back to live, unless the user had paused. */
     fun onForeground() {
         if (foreground) return
         foreground = true
+        if ((_state.value as? PlaybackState.Paused)?.byUser == true) return
         retry()
     }
 
@@ -240,16 +272,11 @@ class SadePlayerController internal constructor(
 
     // ------------------------------------------------------------ Playback
 
-    private fun isActive() = when (_state.value) {
-        is PlaybackState.Idle, is PlaybackState.Failed, is PlaybackState.Paused -> false
-        else -> true
-    }
-
     private fun step(offset: Int) {
         if (playlist.isEmpty()) return
         val current = playlist.indexOfFirst { it.id == channel?.id }
         val target = if (current < 0) 0 else Math.floorMod(current + offset, playlist.size)
-        if (playlist[target].id == channel?.id && isActive()) return
+        if (playlist[target].id == channel?.id && _state.value.isActive) return
         val now = SystemClock.elapsedRealtime()
         val zapping = now - lastStepAt < ZAP_SETTLE_MS
         lastStepAt = now
@@ -544,6 +571,7 @@ class SadePlayerController internal constructor(
             .build()
             .also {
                 it.addListener(listener)
+                it.volume = volume()
                 trackSelector = selector
                 _player.value = it
             }

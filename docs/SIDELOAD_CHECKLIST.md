@@ -97,6 +97,9 @@ adb -s DEVICE uninstall com.orderafk.sadetv
 - [ ] One tap on the picture shows the controls. Previous, next, the channel panel on the right, quality
       (nothing above 720p) and favorite all work.
 - [ ] "Görüntü" switches between Sığdır, Doldur and Esnet, and is remembered after closing the app.
+- [ ] "Duraklat", wait 2 minutes, "Oynat": the live picture returns, not the old one.
+- [ ] "Ses açık" silences only the app. The next channel is silent too, and "Ses kapalı" stays in the corner
+      once the buttons hide.
 - [ ] Search icon: "cocuk" finds TRT Çocuk from any tab. X empties the field, the icon closes it, and
       the earlier tab is back.
 - [ ] Rotate while playing: the picture continues.
@@ -128,7 +131,10 @@ The T8 stays at 720p on purpose. A Full HD phone or a tablet with 3 GB RAM or mo
       press**. The same in the menu and in the settings (did nothing in 1.0.0).
 - [ ] Up from the tabs is "Ara". Type S, O, Z with the remote: Sözcü TV appears, right goes to it, OK plays
       it. The Google keyboard never opens. Geri first empties the text, then returns to the list.
-- [ ] Right opens the menu: Kalite (nothing above 1080p), Görüntü, Favori, Tema, Ayarlar.
+- [ ] Right opens the menu: Duraklat, Ses açık, Kalite (nothing above 1080p), Görüntü, Favori, Tema, Ayarlar.
+- [ ] Right, OK pauses. OK again returns to the live picture, also after 10 minutes.
+- [ ] With a remote that has them: the play/pause and mute keys do the same. Some boxes keep the mute key for
+      themselves and mute the whole device; the menu still works there.
 - [ ] Settings can be operated with the remote from the first to the last button. The address page can
       be left with down > Vazgeç, also after the on-screen keyboard was open.
 - [ ] Geri twice within 2 seconds leaves the app, once only shows the hint.

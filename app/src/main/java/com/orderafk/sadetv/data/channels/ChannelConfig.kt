@@ -34,6 +34,8 @@ data class Channel(
     val streams: List<StreamSource> = emptyList(),
     /** Original `group-title` of an external M3U entry; null for built-in channels. */
     val group: String? = null,
+    /** Other names people search for, such as a former one. Never shown. */
+    val aliases: List<String> = emptyList(),
 ) {
     /** Streams with a real URL. Placeholder slots (blank `url`) are skipped. */
     val playableStreams: List<StreamSource>

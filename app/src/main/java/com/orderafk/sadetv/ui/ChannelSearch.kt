@@ -19,12 +19,14 @@ internal fun searchKey(text: String): String {
 }
 
 /**
- * The [channels] whose name contains [query], those that start with it first.
- * The order is otherwise kept. A blank query finds every channel.
+ * The [channels] whose name contains [query], those that start with it first,
+ * then those that only have an alias with it. The order is otherwise kept. A
+ * blank query finds every channel.
  */
 internal fun searchChannels(channels: List<ChannelUi>, query: String): List<ChannelUi> {
     val key = searchKey(query)
     if (key.isEmpty()) return if (query.isBlank()) channels else emptyList()
-    val (first, others) = channels.filter { key in it.searchKey }.partition { it.searchKey.startsWith(key) }
-    return first + others
+    val (byName, others) = channels.partition { key in it.searchKey }
+    val (first, second) = byName.partition { it.searchKey.startsWith(key) }
+    return first + second + others.filter { channel -> channel.aliasKeys.any { key in it } }
 }
