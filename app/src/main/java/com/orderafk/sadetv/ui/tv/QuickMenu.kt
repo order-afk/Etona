@@ -6,7 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,7 +43,7 @@ private enum class MenuPage { MAIN, QUALITY, THEME }
 
 internal val QuickMenuWidth = 380.dp
 
-/** Quality, picture shape, favorite, theme and settings, over the running picture. */
+/** Pause, sound, quality, picture shape, favorite, theme and settings, over the running picture. */
 @Composable
 internal fun QuickMenu(
     state: PlayerUiState,
@@ -52,8 +54,8 @@ internal fun QuickMenu(
     onClose: () -> Unit,
 ) {
     var page by remember { mutableStateOf(MenuPage.MAIN) }
-    // The entry that leads to the page shown last; it gets the focus on return.
-    var entry by remember { mutableStateOf(MenuPage.QUALITY) }
+    // The entry that leads to the page shown last; it gets the focus on return. MAIN stands for the first one.
+    var entry by remember { mutableStateOf(MenuPage.MAIN) }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(page, refocus) { focus.tryRequestFocus() }
@@ -90,6 +92,23 @@ internal fun QuickMenu(
                 )
                 when (page) {
                     MenuPage.MAIN -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val playing = state.playback.isActive
+                            HalfEntry(
+                                icon = if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                                label = stringResource(if (playing) R.string.pause else R.string.play),
+                                modifier = entryFocus(MenuPage.MAIN),
+                                onClick = {
+                                    onClose() // Shows the picture, or the message with the button to go on.
+                                    actions.onTogglePause()
+                                },
+                            )
+                            HalfEntry(
+                                icon = if (state.isMuted) R.drawable.ic_volume_off else R.drawable.ic_volume_on,
+                                label = stringResource(if (state.isMuted) R.string.sound_off else R.string.sound_on),
+                                onClick = actions::onToggleMute,
+                            )
+                        }
                         MenuEntry(
                             icon = R.drawable.ic_quality,
                             label = stringResource(R.string.quality),
@@ -160,6 +179,25 @@ private fun MenuEntry(
             TvLine(label, MaterialTheme.typography.titleMedium)
             value?.let { TvLine(it, MaterialTheme.typography.bodySmall) }
         }
+    }
+}
+
+/** Two of these share a line, so that the whole menu fits on the screen. */
+@Composable
+private fun RowScope.HalfEntry(
+    @DrawableRes icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TvItem(
+        onClick = onClick,
+        modifier = modifier.weight(1f),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(28.dp))
+        TvLine(label, MaterialTheme.typography.bodyMedium)
     }
 }
 

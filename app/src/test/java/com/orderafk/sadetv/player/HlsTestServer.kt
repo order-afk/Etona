@@ -72,6 +72,15 @@ internal class HlsTestServer {
         )
     }
 
+    /** Live window of the segments of an [audio] stream. Call again to let time pass. */
+    fun live(name: String, segments: IntRange): String {
+        val entries = segments.joinToString("\n") { "#EXTINF:4.0,\n/$name/$it.aac" }
+        return text(
+            "/$name.m3u8",
+            "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:${segments.first}\n$entries\n",
+        )
+    }
+
     /** Multi-variant H.264 stream; each rung's playlist is `/<name>/<height>.m3u8`. */
     fun video(name: String, vararg heights: Int): String {
         val variants = heights.joinToString("\n") { height ->

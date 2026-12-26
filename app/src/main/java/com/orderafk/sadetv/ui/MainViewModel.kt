@@ -112,8 +112,15 @@ class MainViewModel(
     }.distinctUntilChanged()
 
     /** Search keys are the expensive part of a model, so they follow the catalog, not the clock. */
-    private val searchableCatalog: Flow<Pair<ChannelConfig, Map<String, String>>> =
-        catalog.filterNotNull().map { config -> config to config.channels.associate { it.id to searchKey(it.name) } }
+    private val searchableCatalog: Flow<Pair<ChannelConfig, Map<String, SearchKeys>>> =
+        catalog.filterNotNull().map { config ->
+            config to config.channels.associate { channel ->
+                val aliases = channel.aliases.map(::searchKey).filter(String::isNotEmpty)
+                channel.id to SearchKeys(searchKey(channel.name), aliases)
+            }
+        }
+
+    private data class SearchKeys(val name: String, val aliases: List<String>)
 
     private val channelModels: StateFlow<Map<String, ChannelUi>> =
         combine(
@@ -131,7 +138,8 @@ class MainViewModel(
                     now = program?.now,
                     next = program?.next,
                     isFavorite = channel.id in favorites,
-                    searchKey = searchKeys.getValue(channel.id),
+                    searchKey = searchKeys.getValue(channel.id).name,
+                    aliasKeys = searchKeys.getValue(channel.id).aliases,
                 )
             }
         }.flowOn(computeDispatcher).whileUiActive(emptyMap())
@@ -162,7 +170,9 @@ class MainViewModel(
             .flowOn(computeDispatcher)
 
     val player: StateFlow<PlayerUiState> =
-        combine(controller.state, lineup, prefs.filterNotNull(), touchPolicy) { state, lineup, prefs, touchPolicy ->
+        combine(
+            controller.state, controller.muted, lineup, prefs.filterNotNull(), touchPolicy,
+        ) { state, muted, lineup, prefs, touchPolicy ->
             val mode = resolveMode(prefs.uiMode, isTelevision)
             val policy = if (mode == PlaybackMode.TV) QualityPolicy.TV else touchPolicy
             PlayerUiState(
@@ -174,6 +184,7 @@ class MainViewModel(
                 quality = policy.offered(prefs.qualityFor(mode)),
                 aspectMode = prefs.aspectMode,
                 policy = policy,
+                isMuted = muted,
             )
         }.whileUiActive(PlayerUiState())
 
@@ -301,6 +312,14 @@ class MainViewModel(
     fun previous() = controller.previous()
 
     fun perform(action: PlaybackAction) = controller.perform(action)
+
+    fun togglePause() = controller.togglePause()
+
+    fun pause() = controller.pause()
+
+    fun resume() = controller.resume()
+
+    fun toggleMute() = controller.toggleMute()
 
     fun stopPlayback() = controller.stop()
 

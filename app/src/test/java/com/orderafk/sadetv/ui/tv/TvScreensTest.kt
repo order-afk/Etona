@@ -50,6 +50,7 @@ import com.orderafk.sadetv.player.PlaybackState
 import com.orderafk.sadetv.ui.CategoryUi
 import com.orderafk.sadetv.ui.ChannelUi
 import com.orderafk.sadetv.ui.HomeUiState
+import com.orderafk.sadetv.ui.MUTED_BADGE_TAG
 import com.orderafk.sadetv.ui.PlayerUiState
 import com.orderafk.sadetv.ui.SettingsActions
 import com.orderafk.sadetv.ui.SettingsUiState
@@ -58,6 +59,7 @@ import com.orderafk.sadetv.ui.theme.SadeTvTvTheme
 import com.orderafk.sadetv.ui.useRemote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -85,6 +87,7 @@ class TvScreensTest {
     private var current by mutableStateOf("u12")
     private var playback by mutableStateOf<PlaybackState>(PlaybackState.Playing(channel("u12")))
     private var quality by mutableStateOf(VideoQuality.AUTO)
+    private var muted by mutableStateOf(false)
     private var aspect by mutableStateOf(AspectMode.FIT)
 
     /** Replaces the device's own idea of whether a finger or the remote is in use. */
@@ -427,6 +430,7 @@ class TvScreensTest {
     fun menu_offersQualityFavoriteThemeAndSettings() {
         showPlayer()
         press(Key.DirectionRight)
+        press(Key.DirectionDown)
         focused("Kalite")
         press(Key.DirectionCenter)
         focused("Otomatik (Maks. 1080p)")
@@ -477,6 +481,75 @@ class TvScreensTest {
         assertEquals("next", events.last())
     }
 
+    // ------------------------------------------------------ Pause and mute
+
+    @Test
+    fun menu_pausesWithTheRemote_andOkResumes() {
+        showPlayer()
+        press(Key.DirectionRight)
+        focused("Duraklat")
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Ayarlar").assertDoesNotExist() // Out of the way of the picture.
+        focused("Devam Et")
+        press(Key.DirectionCenter)
+        assertEquals(listOf("togglePause", "RESUME"), events)
+    }
+
+    @Test
+    fun menu_mutesWithTheRemote_andTheBadgeStaysWithoutTheInfoBar() {
+        showPlayer()
+        badge().assertDoesNotExist()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        focused("Ses açık")
+        press(Key.DirectionCenter)
+        focused("Ses kapalı")
+        press(Key.Back)
+        compose.mainClock.advanceTimeBy(5_000)
+        infoBar().assertDoesNotExist()
+        badge().assertIsDisplayed()
+        press(Key.DirectionUp) // Another channel is just as silent.
+        badge().assertIsDisplayed()
+        assertEquals(listOf("mute", "next"), events)
+    }
+
+    @Test
+    fun mediaKeys_workWithAndWithoutAnOverlay() {
+        showPlayer()
+        for (open in listOf(null, Key.DirectionRight, Key.DirectionLeft)) {
+            events.clear()
+            open?.let(::press)
+            for (code in listOf(
+                KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
+            )) {
+                playback = PlaybackState.Playing(channel("u12"))
+                compose.waitForIdle()
+                // Both halves of the press, or Android would change the device's own volume.
+                for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                    compose.runOnUiThread {
+                        assertTrue("$code $action", compose.activity.dispatchKeyEvent(KeyEvent(action, code)))
+                    }
+                }
+            }
+            assertEquals("$open", listOf("mute", "togglePause", "resume", "pause"), events - "drawer")
+            playback = PlaybackState.Playing(channel("u12"))
+            compose.waitForIdle()
+            if (open != null) press(Key.Back)
+        }
+    }
+
+    @Test
+    fun finger_pausesAndMutesFromTheMenu() {
+        showPlayer(remote = false)
+        tapVideo(0.8f)
+        compose.onNodeWithText("Ses açık").assertHeightIsAtLeast(56.dp).performClick()
+        compose.onNodeWithText("Ayarlar").assertIsDisplayed()
+        compose.onNodeWithText("Duraklat").assertHeightIsAtLeast(56.dp).performClick()
+        compose.onNodeWithText("Devam Et").performClick()
+        assertEquals(listOf("mute", "togglePause", "RESUME"), events)
+    }
+
     // ------------------------------------------------------ Player messages
 
     @Test
@@ -498,7 +571,7 @@ class TvScreensTest {
         assertEquals(listOf("RETRY", "NEXT_CHANNEL", "next"), events)
 
         press(Key.DirectionRight) // Past the last button: the menu.
-        focused("Kalite")
+        focused("Oynat")
         press(Key.Back)
         focused("Tekrar Dene")
         press(Key.DirectionLeft) // Past the first one: the channels.
@@ -534,7 +607,7 @@ class TvScreensTest {
 
         inputMode?.inputMode = InputMode.Keyboard
         compose.waitForIdle()
-        focused("Kalite")
+        focused("Oynat")
         press(Key.Back)
         focused("Tekrar Dene")
 
@@ -718,7 +791,7 @@ class TvScreensTest {
             TvPlayerScreen(
                 state = PlayerUiState(
                     playback, channel.copy(isFavorite = current in favorites), national, PlaybackMode.TV, quality, aspect,
-                    QualityPolicy.TV,
+                    QualityPolicy.TV, muted,
                 ),
                 home = HomeUiState(false, CATEGORIES, category, visible, all),
                 themeMode = theme,
@@ -745,6 +818,16 @@ class TvScreensTest {
         override fun onCycleAspectMode() {
             events += "aspect"
             aspect = aspect.next()
+        }
+        override fun onTogglePause() {
+            events += "togglePause"
+            playback = PlaybackState.Paused(channel(current), byUser = true)
+        }
+        override fun onPause() { events += "pause" }
+        override fun onResume() { events += "resume" }
+        override fun onToggleMute() {
+            events += "mute"
+            muted = !muted
         }
         override fun onToggleFavorite(channelId: String) {
             events += "favorite $channelId"
@@ -844,6 +927,8 @@ class TvScreensTest {
     }
 
     private fun focusedTab(name: String) = focused(name).assertIsSelected()
+
+    private fun badge() = compose.onNodeWithTag(MUTED_BADGE_TAG)
 
     private fun infoBar() = compose.onNodeWithTag(INFO_BAR_TAG)
 

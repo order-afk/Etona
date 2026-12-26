@@ -45,6 +45,17 @@ class ChannelConfigParserTest {
     }
 
     @Test
+    fun aliases_areOptional() {
+        val channels = ChannelConfigParser.parse(
+            """{"categories":[{"id":"c","name":"C"}],"channels":[
+              {"id":"a","name":"NOW","categoryId":"c","order":1,"aliases":["FOX","Fox TV"]},
+              {"id":"b","name":"B","categoryId":"c","order":2},
+              {"id":"d","name":"D","categoryId":"c","order":3,"aliases":null}]}""",
+        ).channels
+        assertEquals(listOf(listOf("FOX", "Fox TV"), emptyList(), emptyList()), channels.map { it.aliases })
+    }
+
+    @Test
     fun duplicatesAndOrphansAreDropped_andOrderIsApplied() {
         val config = ChannelConfigParser.parse(
             """{"categories":[{"id":"c","name":"C"},{"id":"harici","name":"Reserved"},{"id":"favoriler","name":"Reserved"}],"channels":[

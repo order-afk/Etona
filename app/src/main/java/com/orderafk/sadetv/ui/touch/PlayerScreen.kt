@@ -64,6 +64,7 @@ import com.orderafk.sadetv.ui.CardShape
 import com.orderafk.sadetv.ui.ChannelLogo
 import com.orderafk.sadetv.ui.ChannelUi
 import com.orderafk.sadetv.ui.FullscreenEffect
+import com.orderafk.sadetv.ui.MutedBadge
 import com.orderafk.sadetv.ui.PlayerActions
 import com.orderafk.sadetv.ui.PlayerUiState
 import com.orderafk.sadetv.ui.label
@@ -72,8 +73,11 @@ import kotlinx.coroutines.delay
 
 private val OverlayColor = Color(0xD9000000)
 
-/** Where six buttons side by side still have room for "Kanal Listesi". */
+/** Where all eight buttons fit side by side. */
 private val WideLayoutMinWidth = 760.dp
+
+/** Where they also have room for "Kanal Listesi". */
+private val FullLabelsMinWidth = 1000.dp
 
 /** How long the name of the new picture shape stays on screen. */
 private const val ASPECT_NOTICE_MS = 2_000L
@@ -121,6 +125,10 @@ internal fun PlayerScreen(state: PlayerUiState, actions: PlayerActions, video: @
             BottomOverlay(
                 isFavorite = state.channel?.isFavorite == true,
                 aspectMode = state.aspectMode,
+                isPlaying = playback.isActive,
+                isMuted = state.isMuted,
+                onTogglePause = { interactions++; actions.onTogglePause() },
+                onToggleMute = { interactions++; actions.onToggleMute() },
                 onPrevious = { interactions++; actions.onPrevious() },
                 onNext = { interactions++; actions.onNext() },
                 onOpenChannels = { interactions++; panel = Panel.CHANNELS },
@@ -134,6 +142,11 @@ internal fun PlayerScreen(state: PlayerUiState, actions: PlayerActions, video: @
                     interactions++
                     state.channel?.let { actions.onToggleFavorite(it.id) }
                 },
+            )
+        } else if (state.isMuted) {
+            MutedBadge(
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp),
             )
         }
 
@@ -216,6 +229,10 @@ private fun OverlayLine(text: String, style: androidx.compose.ui.text.TextStyle)
 private fun BoxScope.BottomOverlay(
     isFavorite: Boolean,
     aspectMode: AspectMode,
+    isPlaying: Boolean,
+    isMuted: Boolean,
+    onTogglePause: () -> Unit,
+    onToggleMute: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenChannels: () -> Unit,
@@ -223,11 +240,26 @@ private fun BoxScope.BottomOverlay(
     onCycleAspect: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
+    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val previous = @Composable { row: RowScope ->
         row.ControlButton(R.drawable.ic_previous, stringResource(R.string.previous_channel), onPrevious)
     }
     val next = @Composable { row: RowScope ->
         row.ControlButton(R.drawable.ic_next, stringResource(R.string.next_channel), onNext)
+    }
+    val pauseAndMute = @Composable { row: RowScope ->
+        row.ControlButton(
+            icon = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+            label = stringResource(if (isPlaying) R.string.pause else R.string.play),
+            onClick = onTogglePause,
+        )
+        row.ControlButton(
+            icon = if (isMuted) R.drawable.ic_volume_off else R.drawable.ic_volume_on,
+            label = stringResource(if (isMuted) R.string.sound_off_short else R.string.sound_on),
+            onClick = onToggleMute,
+            description = stringResource(if (isMuted) R.string.unmute else R.string.mute),
+            tint = if (isMuted) MaterialTheme.colorScheme.primary else Color.White,
+        )
     }
     val aspect = @Composable { row: RowScope ->
         row.ControlButton(
@@ -238,7 +270,14 @@ private fun BoxScope.BottomOverlay(
         )
     }
     val others = @Composable { row: RowScope ->
-        row.ControlButton(R.drawable.ic_list, stringResource(R.string.channel_list), onOpenChannels)
+        row.ControlButton(
+            icon = R.drawable.ic_list,
+            label = stringResource(
+                if (width >= FullLabelsMinWidth) R.string.channel_list else R.string.channel_list_short,
+            ),
+            onClick = onOpenChannels,
+            description = stringResource(R.string.channel_list),
+        )
         row.ControlButton(R.drawable.ic_quality, stringResource(R.string.quality), onOpenQuality)
         row.ControlButton(
             icon = if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_outline,
@@ -257,23 +296,26 @@ private fun BoxScope.BottomOverlay(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val spacing = Arrangement.spacedBy(12.dp)
-        val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+        val spacing = Arrangement.spacedBy(if (width >= FullLabelsMinWidth) 12.dp else 8.dp)
         if (width >= WideLayoutMinWidth) {
             Row(horizontalArrangement = spacing) {
                 previous(this)
+                pauseAndMute(this)
                 aspect(this)
                 others(this)
                 next(this)
             }
         } else {
-            // Six buttons side by side would be too small on a phone or an upright tablet.
+            // Eight buttons side by side would be too small on a phone.
             Row(horizontalArrangement = spacing) {
                 previous(this)
-                aspect(this)
+                pauseAndMute(this)
                 next(this)
             }
-            Row(horizontalArrangement = spacing) { others(this) }
+            Row(horizontalArrangement = spacing) {
+                aspect(this)
+                others(this)
+            }
         }
     }
 }

@@ -223,6 +223,30 @@ class MainViewModelTest {
     }
 
     @Test
+    fun aliases_reachTheSearch() {
+        start(config().replace(""""name":"Kanal B",""", """"name":"Kanal B","aliases":["Eski Ad","  "],"""))
+        assertEquals(listOf("b"), searchChannels(model.home.value.allChannels, "eskiad").map { it.id })
+    }
+
+    @Test
+    fun pauseAndMute_showInTheState_andMuteOutlivesTheChannel() {
+        server.audio("a")
+        server.audio("c")
+        start()
+        model.play("a")
+        awaitPlaying("a")
+        model.toggleMute()
+        await("muted") { model.player.value.isMuted }
+        model.togglePause()
+        await("paused") { model.player.value.playback is PlaybackState.Paused }
+        model.next()
+        awaitPlaying("c")
+        assertTrue(model.player.value.isMuted)
+        model.toggleMute()
+        await("sound") { !model.player.value.isMuted }
+    }
+
+    @Test
     fun play_fromAnotherCategory_keepsTheSelectedOne() {
         server.audio("d")
         start()

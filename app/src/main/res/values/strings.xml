@@ -37,6 +37,14 @@
     <string name="favorite">Favori</string>
     <string name="add_favorite">Favorilere ekle</string>
     <string name="remove_favorite">Favorilerden çıkar</string>
+    <string name="channel_list_short">Kanallar</string>
+    <string name="pause">Duraklat</string>
+    <string name="play">Oynat</string>
+    <string name="sound_on">Ses açık</string>
+    <string name="sound_off">Ses kapalı</string>
+    <string name="sound_off_short">Sessiz</string>
+    <string name="mute">Sesi kapat</string>
+    <string name="unmute">Sesi aç</string>
     <string name="toggle_controls">Düğmeleri göster veya gizle</string>
     <string name="close">Kapat</string>
 

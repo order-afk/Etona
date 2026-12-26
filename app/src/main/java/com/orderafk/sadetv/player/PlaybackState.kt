@@ -14,6 +14,13 @@ sealed interface PlaybackState {
     @get:StringRes
     val message: Int?
 
+    /** Whether a stream is on air or on its way. */
+    val isActive: Boolean
+        get() = when (this) {
+            is Idle, is Failed, is Paused -> false
+            is Connecting, is Retrying, is Playing, is Rebuffering -> true
+        }
+
     /** Buttons to offer; run them with [SadePlayerController.perform]. */
     val actions: List<PlaybackAction>
         get() = emptyList()
@@ -42,8 +49,8 @@ sealed interface PlaybackState {
         override val message = null
     }
 
-    /** Another app took over audio for good, e.g. a video call. */
-    data class Paused(override val channel: Channel) : PlaybackState {
+    /** The user paused ([byUser]), or another app took over audio for good, e.g. a video call. */
+    data class Paused(override val channel: Channel, val byUser: Boolean = false) : PlaybackState {
         override val message = R.string.playback_paused
         override val actions = listOf(PlaybackAction.RESUME)
     }
